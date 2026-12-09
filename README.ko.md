@@ -41,6 +41,10 @@ Ghidra/radare2 MCP 서버와 같이 쓰면 됩니다.
 - 대상을 실행하거나, 구동하거나, 계측하지 않습니다.
 - 지정한 로컬 파일의 바이트만 읽습니다.
 
+(선택 기능인 [라이브 대시보드](#라이브-대시보드-선택)만 소켓을 엽니다 —
+요청했을 때만 `127.0.0.1` 로컬 리스너 하나를 띄우고, 밖으로 내보내는
+것은 여전히 없습니다.)
+
 그래서 디스크에 있는 어떤 파일에 돌려도 안전합니다. 다만 이게 *본인
 소유가 아니거나 테스트 권한이 없는 서비스*에 써도 된다는 뜻은 **아닙니다**.
 뭔가에 이 도구를 쓰기 전에 확인하세요:
@@ -74,6 +78,8 @@ re-audit scan ./my_app.apk               # 전체 감사, 사람이 읽기 좋�
 re-audit scan ./my_app.apk --json        # 전체 리포트를 JSON으로
 re-audit scan ./binary.exe --out report.json
 re-audit scan ./binary.exe --html report.html   # 공유하기 좋은 스타일 입힌 HTML 리포트
+re-audit scan ./binary.exe --dash        # 브라우저에서 단계별 진행을 보기 (127.0.0.1)
+re-audit scan ./binary.exe --dash-snapshot run.html   # 오프라인 재생 가능한 단일 HTML 대시보드
 
 re-audit strings ./binary.exe            # 문자열 추출만
 re-audit secrets ./binary.exe            # 시크릿 패턴 스캔만
@@ -99,12 +105,47 @@ re-audit-mcp
 | `scan_secrets` | 하드코딩된 자격증명/토큰/키 패턴 + 고엔트로피 스캔 (redact 처리) |
 | `scan_binary_mitigations` | NX, PIE/ASLR, RELRO, 스택 카나리, CFG, 위험한 import |
 | `scan_apk` | debuggable/backup/cleartext 플래그, 위험 권한, exported 컴포넌트 |
-| `full_audit` | 위 전부 실행해서 하나의 리포트로 합침 |
+| `full_audit` | 위 전부 실행해서 하나의 리포트로 합침 (`dashboard=true`면 `dashboard_url`도 반환) |
 
 서버의 instructions는 연결된 에이전트에게 스캔 전에 대상이 범위 안에
 있는지 확인하고 결과를 미검증 후보로 제시하라고 지시합니다 — 다만 이건
 프롬프트 수준의 권고일 뿐 강제 장치는 아닙니다. 범위를 정하는 건
 여전히 당신의 몫입니다.
+
+## 라이브 대시보드 (선택)
+
+![re-audit 대시보드](examples/screenshots/dashboard.jpg)
+
+*실제 출력: `re-audit scan C:\Windows\System32\notepad.exe --dash`, `binary` 단계에 마우스를 올린 모습.*
+
+`--dash`(CLI) 또는 `full_audit(path, dashboard=true)`(MCP)를 쓰면 감사가
+돌아가는 모습을 단계마다 노드 하나씩으로 보여줍니다:
+`detect → read → strings → secrets → binary | apk → summary`. `binary`와
+`apk`는 택일 분기라서 파일 형식에 해당하지 않는 쪽은 건너뜀으로 표시됩니다.
+끝난 단계 주위에는 개별 점검 항목(NX, PIE, RELRO, exported provider …)이
+작은 위성 점으로 나타나고, 발견된 finding은 summary 노드로 날아가 합쳐지며,
+노드에 마우스를 올리면 점검 항목 목록이 보입니다. 실패한 단계는 실패로
+표시됩니다: `secrets` 타임아웃이나 `binary`/`apk` 파싱 오류는 부분 결과로
+감사가 계속되지만, 초반 실패(파일 없음, 크기 초과)는 실행을 끝내고 남은
+단계를 건너뜀으로 보여줍니다. 상태는 색이 아니라 모양으로 구분합니다:
+점선 = 대기, 링 = 실행 중, ✓ = 완료, ✕ = 오류, 흐림 = 건너뜀.
+
+- **시간은 실측, 재생 속도만 조절.** 작은 파일의 감사는 수십 ms에 끝나기
+  때문에, 페이지는 기록된 단계별 시간을 따라갈 수 있을 만큼 천천히 재생합니다
+  (배너에 그렇게 표시되고 실제 총 시간도 같이 나옵니다). 각 노드에 적힌
+  `ms`는 실측값입니다. 아직 진행 중인 실행은 실시간으로 보여줍니다.
+- **CLI:** `Dashboard: http://127.0.0.1:<port>/r/<token>/` 를 출력하고
+  Ctrl-C 전까지 서빙합니다. `--dash-snapshot FILE`은 같은 화면을 오프라인에서
+  재생되는 단일 HTML 파일로 저장합니다.
+- **MCP:** 툴 결과에 `dashboard_url`이 들어가며, 서버는 MCP 프로세스가 사는
+  동안 유지됩니다. URL은 *이 컴퓨터*를 가리키므로, MCP 서버가 브라우저와
+  같은 곳에서 돌 때만 쓸 수 있습니다.
+- **선택적이고 로컬 전용:** 요청하지 않으면 아무것도 import 하거나 열지
+  않습니다. 서버는 `127.0.0.1`의 임의 포트에 바인딩하고, 각 실행을 추측
+  불가능한 경로 아래에서만 서빙하며, 외부 `Host` 헤더(DNS rebinding)를
+  거부하고, 페이지는 CSP(외부 로드 없음, eval 없음)로 잠가 둡니다. 스캔한
+  파일에서 가져온 값은 정제한 뒤 일반 텍스트로만 렌더링하고, 매치된 시크릿
+  값은 페이지로 보내지 않습니다.
 
 ## 뭘 검사하나
 

@@ -8,6 +8,7 @@ never executes the target.
 from __future__ import annotations
 
 import sys
+import time
 
 import click
 from rich.console import Console
@@ -17,6 +18,17 @@ from . import report as report_mod
 from .limits import read_file_bounded
 
 console = Console()
+# Dashboard status goes to stderr so `scan --json` keeps a clean stdout.
+err_console = Console(stderr=True)
+
+
+def _hold_open() -> None:
+    """Keep the process (and with it the dashboard server) alive until Ctrl-C."""
+    try:
+        while True:
+            time.sleep(1)
+    except KeyboardInterrupt:
+        pass
 
 
 @click.group()
@@ -29,14 +41,58 @@ def main() -> None:
 @click.option("--json", "as_json", is_flag=True, help="Print the full report as JSON.")
 @click.option("--out", type=click.Path(), help="Write the JSON report to this file.")
 @click.option("--html", "html_out", type=click.Path(), help="Write a self-contained HTML report to this file.")
-def scan(path: str, as_json: bool, out: str | None, html_out: str | None) -> None:
+@click.option(
+    "--dash", is_flag=True,
+    help="Show the run in a browser dashboard (served on 127.0.0.1 only) and keep it up until Ctrl-C.",
+)
+@click.option(
+    "--dash-snapshot", type=click.Path(),
+    help="Write a self-contained, replayable dashboard HTML file (no server needed).",
+)
+def scan(
+    path: str, as_json: bool, out: str | None, html_out: str | None,
+    dash: bool, dash_snapshot: str | None,
+) -> None:
     """Run the full static audit against PATH (ELF/PE/Mach-O binary or APK)."""
+    server = run = None
+    if dash or dash_snapshot:
+        from . import dash as dash_pkg
+
+        run = dash_pkg.RunState(path)
+        if dash:
+            server = dash_pkg.DashServer().start()
+            server.register(run)
+            # Printed before scanning so the URL is available even if the scan fails.
+            err_console.print(f"[bold]Dashboard:[/] {server.url_for(run)}")
+
     try:
-        data = report_mod.audit_file(path)
+        data = run.audit(path) if run is not None else report_mod.audit_file(path)
     except Exception as exc:
         console.print(f"[bold red]Error:[/] {exc}")
+        _finish_dash(server)
         sys.exit(1)
 
+    try:
+        if dash_snapshot:
+            from .dash import render_snapshot
+
+            with open(dash_snapshot, "w", encoding="utf-8") as f:
+                f.write(render_snapshot(run.snapshot()))
+            console.print(f"[green]Dashboard snapshot written to {dash_snapshot}[/]")
+        _report_scan(data, as_json, out, html_out)
+    finally:
+        _finish_dash(server)
+
+
+def _finish_dash(server) -> None:
+    if server is None:
+        return
+    err_console.print("[dim]Dashboard is up -- press Ctrl-C to stop.[/]")
+    _hold_open()
+    server.stop()
+
+
+def _report_scan(data: dict, as_json: bool, out: str | None, html_out: str | None) -> None:
     if out:
         with open(out, "w", encoding="utf-8") as f:
             f.write(report_mod.to_json(data))

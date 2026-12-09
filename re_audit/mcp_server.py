@@ -49,15 +49,28 @@ def _resolve(path: str) -> str:
 
 
 @mcp.tool()
-def full_audit(path: str) -> dict:
+def full_audit(path: str, dashboard: bool = False) -> dict:
     """Run the complete static audit on a file (auto-detects ELF/PE/Mach-O/APK).
 
     Combines string extraction, hardcoded-secret scanning, binary exploit
     mitigation checks, and (for APKs) manifest/permission analysis into one
     report with a `summary_findings` list. Only use on files the caller is
     authorized to test.
+
+    With dashboard=True the result also has a `dashboard_url`: a page served
+    on 127.0.0.1 only (this machine) that replays the audit stage by stage.
+    Give that URL to the user -- it is the visual view of this run. Leave it
+    off unless the user wants to watch/inspect the run.
     """
-    return report_mod.audit_file(_resolve(path))
+    resolved = _resolve(path)
+    if not dashboard:
+        return report_mod.audit_file(resolved)
+
+    from . import dash  # imported lazily: the default path never opens a socket
+
+    server = dash.shared_server()
+    report, run = dash.audit_with_dashboard(resolved, server)
+    return {**report, "dashboard_url": server.url_for(run)}
 
 
 @mcp.tool()
