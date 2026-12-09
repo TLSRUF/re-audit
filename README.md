@@ -1,24 +1,79 @@
-# re-audit
+<p align="center">
+  <img src="assets/banner.jpg" alt="re-audit: a pipeline of hexagonal stage nodes (detect, read, strings, secrets, binary or apk, summary) over a faint hex dump" width="100%">
+</p>
 
-**English** | [한국어](README.ko.md)
+<h1 align="center">re-audit</h1>
 
-[![CI](https://github.com/TLSRUF/re-audit/actions/workflows/ci.yml/badge.svg)](https://github.com/TLSRUF/re-audit/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![M8ven Score](https://m8ven.ai/badge/mcp/tlsruf-re-audit-ark0u6?v=485ca08589862abef831e98e8e11387b)](https://m8ven.ai/mcp/tlsruf-re-audit-ark0u6?s=readme)
+<p align="center">
+  Static, reverse-engineering-assisted vulnerability triage,<br/>
+  as a CLI <b>and</b> an MCP server your AI agent can drive.<br/>
+  Ghidra/Java installs 0 · project databases 0 · network requests 0 · target executions 0.
+</p>
 
-Static, reverse-engineering-assisted vulnerability triage, as a CLI **and**
-an MCP server so an AI agent (Claude Code, etc.) can drive it.
+<p align="center">
+  <a href="https://github.com/TLSRUF/re-audit/actions/workflows/ci.yml"><img src="https://github.com/TLSRUF/re-audit/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT"></a>
+  <img src="https://img.shields.io/badge/python-3.10%2B-blue.svg" alt="Python 3.10+">
+  <a href="https://m8ven.ai/mcp/tlsruf-re-audit-ark0u6?s=readme"><img src="https://m8ven.ai/badge/mcp/tlsruf-re-audit-ark0u6?v=485ca08589862abef831e98e8e11387b" alt="M8ven Score"></a>
+</p>
 
-**Why this instead of a Ghidra-based MCP server:** no Ghidra/Java install,
-no project database, no GUI to script against -- `pip install re-audit`
-and you get an answer in seconds. It trades Ghidra's full decompiler depth
-for being lightweight, scriptable, and CI-friendly; pair it with a
-Ghidra/radare2 MCP server for deep manual analysis when a finding here
-warrants it.
+<p align="center">
+  <b>English</b> | <a href="README.ko.md">한국어</a>
+</p>
 
-It extracts strings, flags hardcoded-secret patterns, checks ELF/PE/Mach-O
-exploit mitigations, and audits Android APK manifests -- then hands back a
-single structured report with a `summary_findings` list.
+<p align="center">
+  <a href="#01--why-it-hurts">01 Why it hurts</a> ·
+  <a href="#02--what-changes">02 What changes</a> ·
+  <a href="#03--why-trust-it">03 Why trust it</a> ·
+  <a href="#04--scope">04 Scope</a> ·
+  <a href="#05--get-started">05 Get started</a> ·
+  <a href="#06--operations">06 Operations</a>
+</p>
+
+> **Static analysis only.** Read [04 · Scope](#04--scope) before you point it at anything you don't own.
+
+---
+
+## 01 · Why it hurts
+
+<img src="assets/ch01.jpg" alt="Raw bytes everywhere and tools that never connect" width="100%">
+
+- A first look at an unknown binary shouldn't need a **decompiler setup**. Ghidra-style tooling means a Ghidra/Java install, a project database, and a GUI to script against.
+- The checks you want first -- strings, hardcoded secrets, exploit mitigations, APK manifest flags -- usually live in **separate tools with separate output formats**.
+- An AI agent can't easily drive any of that, and a Ghidra-based MCP server still brings the install and the database along.
+- The files are **hostile by default** (CTF samples, real malware, crafted APKs). A scanner that hangs or eats gigabytes on crafted input is part of the problem.
+
+For triage you need a *first answer, fast*, and the heavyweight route makes you pay for depth you don't need yet. re-audit trades Ghidra's full decompiler depth for being lightweight, scriptable and CI-friendly. When a finding warrants deep manual analysis, pair it with a Ghidra/radare2 MCP server.
+
+| Situation | Today | re-audit |
+|---|---|---|
+| First look at an unknown file | set up a project in a decompiler | `re-audit scan ./file` -- one report |
+| Exploit mitigations (NX, PIE, RELRO, canary, CFG ...) | a checker per format | `re-audit binary` -- ELF / PE / Mach-O via LIEF |
+| APK manifest risks | decode the manifest, read it by hand | `re-audit apk` |
+| Hardcoded secrets | `grep` and hope | `re-audit secrets` -- patterns plus entropy, values redacted |
+| Let an AI agent do it | wire up a GUI or decompiler | `re-audit-mcp` -- 6 tools over stdio |
+| CI or sharing | ad-hoc notes and screenshots | `--json`, `--out`, `--html` |
+| "What is it doing right now?" | nothing to look at | `--dash` -- the run, stage by stage |
+
+## 02 · What changes
+
+<img src="assets/ch02.jpg" alt="One connected pipeline: stages light up in order and findings flow into the summary" width="100%">
+
+**One command, one structured report.** The pipeline is `detect → read → strings → secrets → binary | apk → summary`, and it hands back a single report with a `summary_findings` list.
+
+```bash
+re-audit scan ./my_app.apk                      # full audit, human-readable
+re-audit scan ./my_app.apk --json               # full report as JSON
+re-audit scan ./binary.exe --out report.json
+re-audit scan ./binary.exe --html report.html   # styled, shareable HTML report
+re-audit scan ./binary.exe --dash               # watch the run stage by stage in a browser (127.0.0.1)
+re-audit scan ./binary.exe --dash-snapshot run.html   # self-contained, replayable dashboard file
+
+re-audit strings ./binary.exe                   # just string extraction
+re-audit secrets ./binary.exe                   # just secret-pattern scanning
+re-audit binary ./binary.exe                    # just exploit-mitigation checks
+re-audit apk ./my_app.apk                       # just APK manifest audit
+```
 
 ![re-audit terminal demo](examples/demo.gif)
 
@@ -29,76 +84,91 @@ single structured report with a `summary_findings` list.
 
 </details>
 
-Everything shown above is real output from this repo's own code, run
-against `notepad.exe` and the synthetic secrets fixture in `tests/` --
-nothing in these assets is staged or fabricated.
+The terminal demo, the HTML report and the dashboard recording on this page are real output from this repo's own code, run against `notepad.exe` and the synthetic secrets fixture in `tests/` -- nothing in them is staged or fabricated. The banner and the chapter headers are illustrations drawn for this page (`scripts/make_readme_assets.py`), not tool output.
 
-## Scope -- read this first
+**Live dashboard (optional)** -- `--dash` (CLI) or `full_audit(path, dashboard=true)` (MCP) shows the audit as it runs, one hexagon per stage.
 
-This tool is **static-analysis only**:
+![re-audit dashboard](examples/screenshots/dashboard.gif)
 
-- It never sends a network request.
-- It never executes, launches, or instruments the target.
-- It only reads bytes from a local file you point it at.
+*Real output: `re-audit scan C:\Windows\System32\notepad.exe --dash`, recorded in a browser. Playback is paced for viewing; the times shown are measured. It ends on the `binary` stage's tooltip.*
 
-(The optional [live dashboard](#live-dashboard-optional) is the one thing that
-opens a socket: a listener on `127.0.0.1` only, and only when you ask for it.
-It still sends nothing out.)
+The `binary` and `apk` branches are alternatives -- the one that doesn't apply to the file type is shown as skipped. Each finished stage grows small square markers for its individual checks (NX, PIE, RELRO, exported providers, ...), findings fly into the summary node as small packets tinted by severity as they are found, and hovering a node lists its checks. A failed stage is shown as such: a timeout in `secrets` or a parse error in `binary`/`apk` lets the audit carry on with partial results, while an early failure (missing or oversize file) ends the run and the remaining stages show as skipped. State is conveyed by shape; color only reinforces it: dashed = pending, glowing outline = running, ✓ = done, ✕ = error, faded = skipped.
 
-That makes it safe to run on anything sitting on your disk. It does **not**
-make it legal to run *against a service you don't own or aren't authorized
-to test*. Before pointing this at anything:
+- **Times are measured, playback is paced.** An audit of a small file takes tens of milliseconds, so the page replays the recorded stage timings slowly enough to follow (the banner says so and shows the real total). The `ms` shown on every node is the measured value. A run that is still in progress is shown as it happens.
+- **CLI:** prints `Dashboard: http://127.0.0.1:<port>/r/<token>/` and keeps serving until Ctrl-C. `--dash-snapshot FILE` writes the same view as one self-contained HTML file that replays offline.
+- **MCP:** the tool result carries `dashboard_url`; the server lives as long as the MCP process. The URL points at *this machine*, so it only helps when the MCP server runs where your browser does.
+- **Opt-in and local:** nothing is imported or opened unless you ask. The server binds `127.0.0.1` on a random port, serves each run only under an unguessable path, rejects foreign `Host` headers (DNS rebinding), and the page is locked down with a CSP (no external loads, no eval). Anything taken from the scanned file is sanitised and rendered as plain text, and matched secret values are never sent to the page.
+
+**What it checks**
+
+| Area | Checks |
+|---|---|
+| **Strings** | URLs, IPs, filesystem paths, references to risky functions (`strcpy`, `system`, `eval(`, `pickle.loads`, etc.) |
+| **Secrets** | AWS/Google/Slack/GitHub key formats, PEM private key blocks, JWTs, generic password/API-key assignments, DB connection strings, plus high-entropy token detection for anything the regexes miss |
+| **Binaries** ([LIEF](https://lief.re/)) | NX/DEP, PIE/ASLR, RELRO (ELF), stack canary, Control Flow Guard / SafeSEH (PE), Authenticode signature, and a curated list of memory-unsafe imports |
+| **APKs** ([androguard](https://github.com/androguard/androguard)) | `debuggable`, `allowBackup`, `usesCleartextTraffic`, dangerous permissions, and exported activities/services/receivers/providers without `exported="false"` |
+
+## 03 · Why trust it
+
+<img src="assets/ch03.jpg" alt="83 passing checks and one skipped" width="100%">
+
+- **Measured, not guessed** -- a scan of `notepad.exe` (352 KB) took roughly 50-85 ms end to end across several runs on the development machine (Windows; yours will differ). The dashboard shows the per-stage numbers.
+- **Real artifacts, not mocks** -- the tests run against `C:\Windows\System32\notepad.exe` and synthetic secret fixtures. CI runs on `windows-latest` for Python 3.10, 3.11 and 3.12, smoke-tests the CLI, and asserts the MCP server registers all 6 tools.
+- **83 tests** -- `pytest tests/ -q` gives 83 passed, 1 skipped (as of 2026-12-09). The skip is the APK end-to-end test, which needs a real debug `.apk` you own (`RE_AUDIT_TEST_APK`).
+- **Built for hostile input** -- re-audit's whole job is parsing files you don't necessarily trust, so a scan running on attacker-chosen bytes is the normal case. A [Cloudflare security-audit-skill](https://github.com/cloudflare/security-audit-skill) review of this repo found and fixed two concrete DoS vectors, both confirmed with real local measurements before the fix:
+  - A ~50-byte crafted string could hang the secrets scanner for minutes (ReDoS in a regex) -- fixed by rewriting it as a linear-time check.
+  - A sub-2MB crafted APK could force ~1-2GB of memory via decompression-bomb amplification in a dependency -- fixed with a header-only size check before any entry is decompressed.
+- **Defense in depth** -- every entry point enforces a file-size cap (300 MB) and wraps regex-based scanning in a wall-clock timeout (30 s), so a future pathological pattern degrades to a clear error instead of a hang (`re_audit/limits.py`).
+- **Candidates, not verdicts** -- findings are **heuristic candidates for human review**, not confirmed, exploitable vulnerabilities.
+
+**Easy to get wrong:**
+
+| Easy mistake | What actually happens |
+|---|---|
+| Reporting a finding to a vendor as-is | They are unverified candidates. Verify manually first |
+| Expecting Ghidra-grade decompilation | Not included. Pair with a Ghidra/radare2 MCP server for deep analysis |
+| Reading the dashboard animation speed as scan speed | Playback is paced for viewing. The `ms` on each node is the measured time |
+| Sharing a `dashboard_url` from the MCP server | It points at the machine the server runs on, so it only helps when your browser is there too |
+| Expecting `--dash` to exit when the scan ends | The CLI keeps serving until Ctrl-C |
+| "It's static-only, so it's fine against anything" | Safe to run on any file on your disk, but that doesn't make it legal to test a service you don't own. See [Scope](#04--scope) |
+
+## 04 · Scope
+
+<img src="assets/ch04.jpg" alt="Four zeros: no network requests, no executions, no installs, no databases" width="100%">
+
+**Read this first.** The tool is **static-analysis only**. What it does not do is the point:
+
+| | |
+|---|---|
+| **Network requests 0** | It never sends one. The optional [live dashboard](#02--what-changes) is the one thing that opens a socket: a listener on `127.0.0.1` only, and only when you ask for it. It still sends nothing out. |
+| **Target executions 0** | It never executes, launches, or instruments the target. It only reads bytes from a local file you point it at. |
+| **Ghidra/Java installs 0** | Nothing to install beyond the Python dependencies (LIEF, androguard, click, rich, mcp). |
+| **Project databases 0** | No database to create or clean up. |
+| **Surprise sockets 0** | Opt-in: the dashboard module isn't even imported unless you ask, so the default scan and MCP paths open no socket. |
+
+That makes it safe to run on anything sitting on your disk. It does **not** make it legal to run *against a service you don't own or aren't authorized to test*. Before pointing this at anything:
 
 - **Your own code/builds** -- always fine.
-- **CTF binaries, crackmes, deliberately vulnerable apps** (Juice Shop,
-  DVWA, HackTheBox/picoCTF targets) -- fine.
-- **A real company's app or website** -- only if you have a signed
-  authorization, or the target has a published bug-bounty / vulnerability
-  disclosure program (HackerOne, Bugcrowd, or the vendor's own
-  `security.txt` / bounty page) and your activity stays inside its stated
-  scope and rules.
-- If no scope or program exists, don't test it. Report findings only
-  through the vendor's official security contact, or via a national CERT
-  (e.g. KISA in Korea) if there's no direct channel. Never demand payment
-  for a report you weren't invited to submit -- that can be read as
-  extortion.
+- **CTF binaries, crackmes, deliberately vulnerable apps** (Juice Shop, DVWA, HackTheBox/picoCTF targets) -- fine.
+- **A real company's app or website** -- only if you have a signed authorization, or the target has a published bug-bounty / vulnerability disclosure program (HackerOne, Bugcrowd, or the vendor's own `security.txt` / bounty page) and your activity stays inside its stated scope and rules.
+- If no scope or program exists, don't test it. Report findings only through the vendor's official security contact, or via a national CERT (e.g. KISA in Korea) if there's no direct channel. Never demand payment for a report you weren't invited to submit -- that can be read as extortion.
 
-Findings this tool produces are **heuristic candidates for human review**,
-not confirmed, exploitable vulnerabilities. Always verify manually before
-reporting anything to a vendor.
+Findings this tool produces are **heuristic candidates for human review**, not confirmed, exploitable vulnerabilities. Always verify manually before reporting anything to a vendor.
 
-## Install
+## 05 · Get started
+
+<img src="assets/ch05.jpg" alt="One source fans out into two branches, merges into a summary, then into three outputs" width="100%">
+
+re-audit isn't published on PyPI yet, so install from source (Python 3.10+):
 
 ```bash
+git clone https://github.com/TLSRUF/re-audit
+cd re-audit
 pip install -e .
+re-audit scan ./my_app.apk
 ```
 
-## CLI usage
-
-```bash
-re-audit scan ./my_app.apk               # full audit, human-readable
-re-audit scan ./my_app.apk --json        # full report as JSON
-re-audit scan ./binary.exe --out report.json
-re-audit scan ./binary.exe --html report.html   # styled, shareable HTML report
-re-audit scan ./binary.exe --dash        # watch the run stage by stage in a browser (127.0.0.1)
-re-audit scan ./binary.exe --dash-snapshot run.html   # self-contained, replayable dashboard file
-
-re-audit strings ./binary.exe            # just string extraction
-re-audit secrets ./binary.exe            # just secret-pattern scanning
-re-audit binary ./binary.exe             # just exploit-mitigation checks
-re-audit apk ./my_app.apk                # just APK manifest audit
-```
-
-## MCP server usage
-
-Run directly:
-
-```bash
-re-audit-mcp
-```
-
-Or register it with Claude Code (`claude mcp add`) / your MCP client's
-config, pointing it at `re-audit-mcp` (stdio transport). Exposed tools:
+**MCP server** -- run it directly with `re-audit-mcp`, or register it with Claude Code (`claude mcp add re-audit -- re-audit-mcp`) or your MCP client's config, pointing it at `re-audit-mcp` (stdio transport). Exposed tools:
 
 | Tool | Purpose |
 |---|---|
@@ -109,83 +179,38 @@ config, pointing it at `re-audit-mcp` (stdio transport). Exposed tools:
 | `scan_apk` | Debuggable/backup/cleartext flags, dangerous permissions, exported components |
 | `full_audit` | Runs all of the above and merges into one report (`dashboard=true` also returns a `dashboard_url`) |
 
-The server's instructions tell the connected agent to confirm the target
-is in-scope before scanning and to present findings as unverified
-candidates -- but that's a prompt-level nudge, not an enforcement
-mechanism. The scope decision is still yours.
+The server's instructions tell the connected agent to confirm the target is in-scope before scanning and to present findings as unverified candidates -- but that's a prompt-level nudge, not an enforcement mechanism. The scope decision is still yours.
 
-## Live dashboard (optional)
+**Recipes**
 
-![re-audit dashboard](examples/screenshots/dashboard.jpg)
+| | When | Key |
+|---|---|---|
+| **A. Quick triage** | an unknown file | `re-audit scan <file>` |
+| **B. CI gate / archive** | pipelines | `--json`, `--out report.json` |
+| **C. Share with people** | review, hand-off | `--html report.html` |
+| **D. Watch it run** | demos, debugging a slow stage | `--dash`, or `--dash-snapshot run.html` for a file that replays offline |
+| **E. One check only** | focused question | `strings` / `secrets` / `binary` / `apk` |
+| **F. Let an agent drive** | Claude Code and other MCP clients | `re-audit-mcp` + `full_audit` |
 
-*Real output: `re-audit scan C:\Windows\System32\notepad.exe --dash`, hovering the `binary` stage.*
+**Layout**
 
-`--dash` (CLI) or `full_audit(path, dashboard=true)` (MCP) shows the audit as
-it runs, one node per stage: `detect → read → strings → secrets → binary | apk
-→ summary`. The `binary` and `apk` branches are alternatives -- the one that
-doesn't apply to the file type is shown as skipped. Each finished stage grows
-small satellite dots for its individual checks (NX, PIE, RELRO, exported
-providers, ...), findings fly into the summary node as they are found, and
-hovering a node lists its checks. A failed stage is shown as such: a timeout
-in `secrets` or a parse error in `binary`/`apk` lets the audit carry on with
-partial results, while an early failure (missing or oversize file) ends the
-run and the remaining stages show as skipped. State is conveyed by shape, not
-color: dashed = pending, ring = running, ✓ = done, ✕ = error, faded = skipped.
+| Path | Role |
+|---|---|
+| [`re_audit/cli.py`](re_audit/cli.py) | the `re-audit` command |
+| [`re_audit/mcp_server.py`](re_audit/mcp_server.py) | the MCP server (6 tools) |
+| [`re_audit/report.py`](re_audit/report.py) | the pipeline: combines the analyzers into one report and emits per-stage progress events |
+| [`re_audit/analyzers/`](re_audit/analyzers/) | `strings_scan`, `secrets`, `binary` (LIEF), `apk` (androguard) |
+| [`re_audit/detect.py`](re_audit/detect.py) | file-type sniffing by magic bytes |
+| [`re_audit/limits.py`](re_audit/limits.py) | file-size cap and wall-clock timeout for untrusted input |
+| [`re_audit/html_report.py`](re_audit/html_report.py) | self-contained HTML report |
+| [`re_audit/dash/`](re_audit/dash/) | the optional live dashboard: `state.py`, `server.py`, `dash.html` (single file, no external assets) |
+| [`tests/`](tests/) | tests against real artifacts and synthetic fixtures |
+| [`scripts/`](scripts/) | `make_demo_gif.py` (terminal demo), `make_readme_assets.py` (banner and chapter headers) |
+| [`examples/`](examples/) | demo GIF, sample HTML report, screenshots |
 
-- **Times are measured, playback is paced.** An audit of a small file takes
-  tens of milliseconds, so the page replays the recorded stage timings slowly enough
-  to follow (the banner says so and shows the real total). The `ms` shown on
-  every node is the measured value. A run that is still in progress is shown
-  as it happens.
-- **CLI:** prints `Dashboard: http://127.0.0.1:<port>/r/<token>/` and keeps
-  serving until Ctrl-C. `--dash-snapshot FILE` writes the same view as one
-  self-contained HTML file that replays offline.
-- **MCP:** the tool result carries `dashboard_url`; the server lives as long
-  as the MCP process. The URL points at *this machine*, so it only helps when
-  the MCP server runs where your browser does.
-- **Opt-in and local:** nothing is imported or opened unless you ask. The
-  server binds `127.0.0.1` on a random port, serves each run only under an
-  unguessable path, rejects foreign `Host` headers (DNS rebinding), and the
-  page is locked down with a CSP (no external loads, no eval). Anything taken
-  from the scanned file is sanitised and rendered as plain text, and matched
-  secret values are never sent to the page.
+## 06 · Operations
 
-## What it checks
-
-- **Strings**: URLs, IPs, filesystem paths, references to risky functions
-  (`strcpy`, `system`, `eval(`, `pickle.loads`, etc.)
-- **Secrets**: AWS/Google/Slack/GitHub key formats, PEM private key blocks,
-  JWTs, generic password/API-key assignments, DB connection strings, plus
-  high-entropy token detection for anything the regexes miss.
-- **Binaries** (via [LIEF](https://lief.re/)): NX/DEP, PIE/ASLR, RELRO
-  (ELF), stack canary, Control Flow Guard / SafeSEH (PE), Authenticode
-  signature, and a curated list of memory-unsafe imports.
-- **APKs** (via [androguard](https://github.com/androguard/androguard)):
-  `debuggable`, `allowBackup`, `usesCleartextTraffic`, dangerous
-  permissions, and exported activities/services/receivers/providers
-  without `exported="false"`.
-
-## Robustness against adversarial input
-
-re-audit's whole job is parsing files you don't necessarily trust (CTF
-samples, real malware, hostile APKs), so a scan running on attacker-chosen
-bytes is the normal case, not an edge case. A [Cloudflare
-security-audit-skill](https://github.com/cloudflare/security-audit-skill)
-review of this repo found and fixed two concrete DoS vectors along those
-lines, both confirmed with real local measurements before the fix:
-
-- A ~50-byte crafted string could hang the secrets scanner for minutes
-  (ReDoS in a regex) -- fixed by rewriting it as a linear-time check.
-- A sub-2MB crafted APK could force ~1-2GB of memory via decompression-bomb
-  amplification in a dependency -- fixed with a header-only size check
-  before any entry is decompressed.
-
-As defense in depth, every entry point now enforces a file-size cap
-(`re_audit/limits.py`) and wraps regex-based scanning in a wall-clock
-timeout, so a future pathological pattern degrades to a clear error
-instead of a hang.
-
-## Development
+<img src="assets/ch06.jpg" alt="A loop of stages that keeps checking itself" width="100%">
 
 ```bash
 pip install -e .
@@ -193,15 +218,17 @@ pip install pytest
 pytest tests/ -v
 ```
 
-Tests run against real artifacts (`C:\Windows\System32\notepad.exe`) rather
-than mocks, so CI runs on `windows-latest`. The APK analyzer's end-to-end
-test needs a real debug `.apk` you own -- point `RE_AUDIT_TEST_APK` at one
-locally to run it; it's skipped otherwise (no binary fixtures are committed
-to keep the repo small).
+Tests run against real artifacts (`C:\Windows\System32\notepad.exe`) rather than mocks, so CI runs on `windows-latest`. The APK analyzer's end-to-end test needs a real debug `.apk` you own -- point `RE_AUDIT_TEST_APK` at one locally to run it; it's skipped otherwise (no binary fixtures are committed to keep the repo small).
 
-To regenerate `examples/demo.gif`: `python scripts/make_demo_gif.py` (pure
-Pillow, hand-renders the terminal frames -- no pty/ffmpeg dependency).
+**Regenerating the visuals**
+
+```bash
+python scripts/make_demo_gif.py        # examples/demo.gif -- pure Pillow, hand-renders the terminal frames (no pty/ffmpeg)
+python scripts/make_readme_assets.py   # assets/*.jpg -- pure Pillow, needs a monospace TrueType font
+```
+
+`examples/screenshots/dashboard.gif` is a browser recording of `re-audit scan <file> --dash`.
 
 ## License
 
-MIT
+[MIT](LICENSE)
