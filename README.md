@@ -41,6 +41,10 @@ This tool is **static-analysis only**:
 - It never executes, launches, or instruments the target.
 - It only reads bytes from a local file you point it at.
 
+(The optional [live dashboard](#live-dashboard-optional) is the one thing that
+opens a socket: a listener on `127.0.0.1` only, and only when you ask for it.
+It still sends nothing out.)
+
 That makes it safe to run on anything sitting on your disk. It does **not**
 make it legal to run *against a service you don't own or aren't authorized
 to test*. Before pointing this at anything:
@@ -76,6 +80,8 @@ re-audit scan ./my_app.apk               # full audit, human-readable
 re-audit scan ./my_app.apk --json        # full report as JSON
 re-audit scan ./binary.exe --out report.json
 re-audit scan ./binary.exe --html report.html   # styled, shareable HTML report
+re-audit scan ./binary.exe --dash        # watch the run stage by stage in a browser (127.0.0.1)
+re-audit scan ./binary.exe --dash-snapshot run.html   # self-contained, replayable dashboard file
 
 re-audit strings ./binary.exe            # just string extraction
 re-audit secrets ./binary.exe            # just secret-pattern scanning
@@ -101,12 +107,48 @@ config, pointing it at `re-audit-mcp` (stdio transport). Exposed tools:
 | `scan_secrets` | Hardcoded credential/token/key pattern + high-entropy scan (redacted) |
 | `scan_binary_mitigations` | NX, PIE/ASLR, RELRO, stack canary, CFG, risky imports |
 | `scan_apk` | Debuggable/backup/cleartext flags, dangerous permissions, exported components |
-| `full_audit` | Runs all of the above and merges into one report |
+| `full_audit` | Runs all of the above and merges into one report (`dashboard=true` also returns a `dashboard_url`) |
 
 The server's instructions tell the connected agent to confirm the target
 is in-scope before scanning and to present findings as unverified
 candidates -- but that's a prompt-level nudge, not an enforcement
 mechanism. The scope decision is still yours.
+
+## Live dashboard (optional)
+
+![re-audit dashboard](examples/screenshots/dashboard.jpg)
+
+*Real output: `re-audit scan C:\Windows\System32\notepad.exe --dash`, hovering the `binary` stage.*
+
+`--dash` (CLI) or `full_audit(path, dashboard=true)` (MCP) shows the audit as
+it runs, one node per stage: `detect → read → strings → secrets → binary | apk
+→ summary`. The `binary` and `apk` branches are alternatives -- the one that
+doesn't apply to the file type is shown as skipped. Each finished stage grows
+small satellite dots for its individual checks (NX, PIE, RELRO, exported
+providers, ...), findings fly into the summary node as they are found, and
+hovering a node lists its checks. A failed stage is shown as such: a timeout
+in `secrets` or a parse error in `binary`/`apk` lets the audit carry on with
+partial results, while an early failure (missing or oversize file) ends the
+run and the remaining stages show as skipped. State is conveyed by shape, not
+color: dashed = pending, ring = running, ✓ = done, ✕ = error, faded = skipped.
+
+- **Times are measured, playback is paced.** An audit of a small file takes
+  tens of milliseconds, so the page replays the recorded stage timings slowly enough
+  to follow (the banner says so and shows the real total). The `ms` shown on
+  every node is the measured value. A run that is still in progress is shown
+  as it happens.
+- **CLI:** prints `Dashboard: http://127.0.0.1:<port>/r/<token>/` and keeps
+  serving until Ctrl-C. `--dash-snapshot FILE` writes the same view as one
+  self-contained HTML file that replays offline.
+- **MCP:** the tool result carries `dashboard_url`; the server lives as long
+  as the MCP process. The URL points at *this machine*, so it only helps when
+  the MCP server runs where your browser does.
+- **Opt-in and local:** nothing is imported or opened unless you ask. The
+  server binds `127.0.0.1` on a random port, serves each run only under an
+  unguessable path, rejects foreign `Host` headers (DNS rebinding), and the
+  page is locked down with a CSP (no external loads, no eval). Anything taken
+  from the scanned file is sanitised and rendered as plain text, and matched
+  secret values are never sent to the page.
 
 ## What it checks
 

@@ -1,10 +1,12 @@
 """Combine per-analyzer results into one JSON-serializable audit report."""
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import json
+import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable, Iterator
 
 from .analyzers import binary as binary_analyzer
 from .analyzers import secrets as secrets_analyzer
@@ -20,6 +22,16 @@ SCOPE_DISCLAIMER = (
     "confirmed vulnerabilities."
 )
 
+# The audit pipeline, in execution order. `binary` and `apk` are mutually
+# exclusive branches (file type decides); the other one is reported as
+# "skipped". Kept here so progress consumers (the dashboard) share one list.
+STAGES = ("detect", "read", "strings", "secrets", "binary", "apk", "summary")
+
+# Progress callback: receives one dict per event --
+#   {"stage": str, "status": "running"|"done"|"failed"|"skipped"|"finding",
+#    "t": <epoch seconds>, plus "ms"/"detail"/"error"/"text" where relevant}
+EventCallback = Callable[[dict], None]
+
 
 def _asdict(obj: Any) -> Any:
     if dataclasses.is_dataclass(obj):
@@ -27,13 +39,62 @@ def _asdict(obj: Any) -> Any:
     return obj
 
 
-def audit_file(path: str, max_strings_sample: int = 40) -> dict:
-    p = Path(path)
-    if not p.is_file():
-        raise FileNotFoundError(f"No such file: {path}")
+class _Progress:
+    """Emits stage events to an optional callback.
 
-    file_type = detect_type(str(p))
-    data = read_file_bounded(str(p))
+    Progress reporting is strictly best-effort: a buggy or slow-to-fail
+    callback must never be able to break (or change the result of) the
+    audit itself, so every callback error is swallowed.
+    """
+
+    def __init__(self, callback: EventCallback | None) -> None:
+        self._callback = callback
+
+    def emit(self, stage: str, status: str, **extra: Any) -> None:
+        if self._callback is None:
+            return
+        try:
+            self._callback({"stage": stage, "status": status, "t": time.time(), **extra})
+        except Exception:
+            pass
+
+    @contextlib.contextmanager
+    def stage(self, name: str) -> Iterator[dict]:
+        """Time one stage. The yielded dict collects small, structured facts
+        about the result and is attached to the "done" event as `detail`."""
+        detail: dict[str, Any] = {}
+        started = time.perf_counter()
+        self.emit(name, "running")
+        try:
+            yield detail
+        except Exception as exc:
+            self.emit(name, "failed", ms=(time.perf_counter() - started) * 1000, error=str(exc))
+            raise
+        self.emit(name, "done", ms=(time.perf_counter() - started) * 1000, detail=detail)
+
+
+def audit_file(path: str, max_strings_sample: int = 40, on_event: EventCallback | None = None) -> dict:
+    progress = _Progress(on_event)
+    p = Path(path)
+
+    with progress.stage("detect") as d:
+        if not p.is_file():
+            raise FileNotFoundError(f"No such file: {path}")
+        file_type = detect_type(str(p))
+        d["type"] = file_type
+
+    # The file type decides which one analyzer branch runs; announce the
+    # other(s) as skipped right away so progress consumers can show it.
+    runs_binary = file_type in ("elf", "pe", "macho")
+    runs_apk = file_type == "apk"
+    if not runs_binary:
+        progress.emit("binary", "skipped")
+    if not runs_apk:
+        progress.emit("apk", "skipped")
+
+    with progress.stage("read") as d:
+        data = read_file_bounded(str(p))
+        d["size_bytes"] = len(data)
 
     report: dict[str, Any] = {
         "scope_disclaimer": SCOPE_DISCLAIMER,
@@ -44,14 +105,34 @@ def audit_file(path: str, max_strings_sample: int = 40) -> dict:
         "summary_findings": [],
     }
 
+    def add_finding(stage: str, text: str) -> None:
+        report["summary_findings"].append(text)
+        progress.emit(stage, "finding", text=text)
+
     # Strings + secret scanning applies to every file type. Extract once
-    # and reuse the list for both -- this used to call extract_strings()
-    # a second time from scratch here (once inside strings_scan.analyze,
+    # and reuse the list for both -- this used to call extract_strings() a
+    # second time from scratch here (once inside strings_scan.analyze,
     # once more for the un-truncated join below), doubling extraction cost
     # and holding two full copies of the data in memory at once.
-    all_strings = strings_scan.extract_strings(data)
-    strings_report = strings_scan.analyze_strings(all_strings, sample_size=max_strings_sample)
+    with progress.stage("strings") as d:
+        all_strings = strings_scan.extract_strings(data)
+        strings_report = strings_scan.analyze_strings(all_strings, sample_size=max_strings_sample)
+        d.update(
+            total=strings_report.total_strings,
+            urls=len(strings_report.urls),
+            ips=len(strings_report.ips),
+            paths=len(strings_report.paths),
+            risky=len(strings_report.risky_symbols),
+        )
     report["sections"]["strings"] = _asdict(strings_report)
+
+    # summary_findings keeps its historical order (secrets first, then the
+    # strings note), but the strings finding is *known* as soon as that stage
+    # ends -- so announce it now and append it to the list further down.
+    strings_note = None
+    if strings_report.risky_symbols:
+        strings_note = f"MEDIUM: references to risky functions/APIs found: {', '.join(strings_report.risky_symbols)}"
+        progress.emit("strings", "finding", text=strings_note)
 
     joined_text = "\n".join(all_strings)
     # Regex-based scans over attacker-controlled content: wrap in a
@@ -59,8 +140,10 @@ def audit_file(path: str, max_strings_sample: int = 40) -> dict:
     # review are already fixed at the regex level, but this guards against
     # any future pattern with the same flaw rather than hanging silently).
     try:
-        secret_findings = run_with_timeout(secrets_analyzer.scan_text, joined_text)
-        high_entropy = run_with_timeout(secrets_analyzer.scan_high_entropy_tokens, joined_text)
+        with progress.stage("secrets") as d:
+            secret_findings = run_with_timeout(secrets_analyzer.scan_text, joined_text)
+            high_entropy = run_with_timeout(secrets_analyzer.scan_high_entropy_tokens, joined_text)
+            d.update(patterns=len(secret_findings), high_entropy=len(high_entropy))
     except Exception as exc:
         report["sections"]["secrets_error"] = str(exc)
         secret_findings, high_entropy = [], []
@@ -69,42 +152,66 @@ def audit_file(path: str, max_strings_sample: int = 40) -> dict:
         "high_entropy_tokens": [_asdict(f) for f in high_entropy[:50]],
     }
     if secret_findings:
-        report["summary_findings"].append(
-            f"HIGH: {len(secret_findings)} potential hardcoded secret(s) detected (see sections.secrets)."
+        add_finding(
+            "secrets",
+            f"HIGH: {len(secret_findings)} potential hardcoded secret(s) detected (see sections.secrets).",
         )
-    if strings_report.risky_symbols:
-        report["summary_findings"].append(
-            f"MEDIUM: references to risky functions/APIs found: {', '.join(strings_report.risky_symbols)}"
-        )
+    if strings_note:
+        report["summary_findings"].append(strings_note)
 
-    if file_type in ("elf", "pe", "macho"):
+    if runs_binary:
         try:
-            bin_report = binary_analyzer.analyze(str(p))
+            with progress.stage("binary") as d:
+                bin_report = binary_analyzer.analyze(str(p))
+                d.update(
+                    format=bin_report.format,
+                    arch=bin_report.arch,
+                    mitigations=dataclasses.asdict(bin_report.mitigations),
+                    risky_imports=len(bin_report.risky_imports),
+                )
             report["sections"]["binary"] = _asdict(bin_report)
             m = bin_report.mitigations
             if m.nx is False:
-                report["summary_findings"].append("HIGH: NX/DEP disabled -- stack/heap pages are executable.")
+                add_finding("binary", "HIGH: NX/DEP disabled -- stack/heap pages are executable.")
             if m.pie_or_aslr is False:
-                report["summary_findings"].append("MEDIUM: no PIE/ASLR base randomization -- easier memory-corruption exploitation.")
+                add_finding("binary", "MEDIUM: no PIE/ASLR base randomization -- easier memory-corruption exploitation.")
             if m.relro == "none":
-                report["summary_findings"].append("MEDIUM: no RELRO -- GOT is writable, aiding GOT-overwrite exploits.")
+                add_finding("binary", "MEDIUM: no RELRO -- GOT is writable, aiding GOT-overwrite exploits.")
             if m.stack_canary is False:
-                report["summary_findings"].append("MEDIUM: no stack canary detected.")
+                add_finding("binary", "MEDIUM: no stack canary detected.")
             if bin_report.risky_imports:
-                report["summary_findings"].append(
-                    f"MEDIUM: imports known memory-unsafe functions: {', '.join(bin_report.risky_imports)}"
+                add_finding(
+                    "binary",
+                    f"MEDIUM: imports known memory-unsafe functions: {', '.join(bin_report.risky_imports)}",
                 )
         except Exception as exc:
             report["sections"]["binary_error"] = str(exc)
 
-    elif file_type == "apk":
+    elif runs_apk:
         from .analyzers import apk as apk_analyzer
         try:
-            apk_report = apk_analyzer.analyze(str(p))
+            with progress.stage("apk") as d:
+                apk_report = apk_analyzer.analyze(str(p))
+                d.update(
+                    package=apk_report.package,
+                    debuggable=apk_report.debuggable,
+                    allow_backup=apk_report.allow_backup,
+                    uses_cleartext_traffic=apk_report.uses_cleartext_traffic,
+                    is_signed=apk_report.is_signed,
+                    dangerous_permissions=len(apk_report.dangerous_permissions),
+                    exported_activities=len(apk_report.exported_activities),
+                    exported_services=len(apk_report.exported_services),
+                    exported_receivers=len(apk_report.exported_receivers),
+                    exported_providers=len(apk_report.exported_providers),
+                )
             report["sections"]["apk"] = _asdict(apk_report)
-            report["summary_findings"].extend(apk_report.findings)
+            for finding in apk_report.findings:
+                add_finding("apk", finding)
         except Exception as exc:
             report["sections"]["apk_error"] = str(exc)
+
+    with progress.stage("summary") as d:
+        d["findings"] = len(report["summary_findings"])
 
     return report
 

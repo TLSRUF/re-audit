@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-__NONCE__'; style-src 'nonce-__NONCE__'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>re-audit dashboard</title>
+<style nonce="__NONCE__">
+:root{--bg:#0a0a0a;--ink:#f4f4f4;--g1:#8e8e8e;--g2:#a8a8a8;--line:#2a2a2a}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"DejaVu Sans Mono",monospace;font-size:13px;line-height:1.45;-webkit-font-smoothing:antialiased}
+body{height:100vh;height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+header{border-bottom:1px solid var(--line);padding:10px 16px 9px;display:flex;flex-wrap:wrap;align-items:baseline;gap:5px 14px;flex:0 0 auto;background:rgba(10,10,10,.94);z-index:3}
+h1{margin:0;font-size:14px;font-weight:600;letter-spacing:.2px;white-space:nowrap}
+h1 .mark{color:var(--g1);margin-right:6px}
+.meta{color:var(--g1);font-size:12px}
+.meta b{color:var(--g2);font-weight:500}
+#target-line{max-width:42vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.badge{display:inline-block;border:1px solid var(--g1);padding:0 6px;font-size:11px;letter-spacing:.5px;text-transform:uppercase;color:var(--ink);vertical-align:1px}
+.pill{border:1px solid var(--ink);padding:1px 8px;font-size:11px;letter-spacing:1px;text-transform:uppercase}
+.pill.running{animation:blink 1.2s steps(2,jump-none) infinite}
+.pill.done{border-color:var(--g2);color:var(--g2)}
+.pill.failed{border-color:var(--ink);background:var(--ink);color:var(--bg)}
+.pill.unknown{border-color:var(--g1);color:var(--g1);border-style:dashed}
+@keyframes blink{50%{opacity:.45}}
+.status-line{margin-left:auto;display:flex;gap:14px;flex-wrap:wrap;align-items:baseline;font-size:12px;color:var(--g1)}
+.status-line b{color:var(--ink);font-weight:600}
+.status-line .sep{color:var(--line);font-style:normal}
+.banner{margin:10px 16px 0;border:1px dashed var(--g1);padding:6px 10px;color:var(--g2);font-size:12px}
+.banner.err{border-style:solid;border-color:var(--ink);color:var(--ink)}
+main{flex:1 1 auto;position:relative;min-height:0;overflow:hidden}
+main canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#bg{image-rendering:pixelated}
+#fg{cursor:default}
+#fg.hot{cursor:pointer}
+#empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--g1);font-size:12px;letter-spacing:.3px;pointer-events:none;z-index:2}
+#tip{position:absolute;z-index:4;max-width:320px;background:rgba(14,14,14,.96);border:1px solid var(--g2);padding:8px 10px;font-size:11.5px;line-height:1.5;pointer-events:none;color:var(--ink);box-shadow:0 6px 24px rgba(0,0,0,.6)}
+#tip .tt-op{color:var(--g1);letter-spacing:1px;text-transform:uppercase;font-size:10px}
+#tip .tt-lbl{font-weight:600;font-size:13px;margin:1px 0 4px;word-break:break-all}
+#tip .tt-row{color:var(--g2);display:flex;gap:10px;justify-content:space-between}
+#tip .tt-row i{color:var(--g1);font-style:normal;white-space:nowrap}
+#tip .tt-row span{text-align:right;word-break:break-all}
+#tip .tt-row.bad{color:var(--ink)}
+#findings{position:absolute;left:14px;bottom:12px;z-index:2;width:min(46%,520px);max-height:38%;display:flex;flex-direction:column;background:rgba(10,10,10,.72);border:1px solid var(--line);padding:8px 10px}
+#findings h2{margin:0 0 6px;font-size:10.5px;letter-spacing:1px;font-weight:500;color:var(--g1);text-transform:uppercase}
+#findings h2 b{color:var(--ink);font-weight:600}
+#f-list{list-style:none;margin:0;padding:0;overflow-y:auto;display:flex;flex-direction:column;gap:5px}
+#f-list li{display:flex;gap:8px;align-items:baseline;font-size:11.5px;color:var(--g2)}
+#f-list .sev{flex:0 0 auto;min-width:62px;text-align:center;border:1px solid var(--g1);padding:0 5px;font-size:10px;letter-spacing:.6px;color:var(--ink)}
+#f-list .sev.critical,#f-list .sev.high{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+#f-list .sev.low,#f-list .sev.info{border-style:dashed;color:var(--g1)}
+#f-list .txt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#legend{position:absolute;right:14px;bottom:12px;z-index:2;display:flex;flex-direction:column;gap:5px;font-size:10.5px;color:var(--g1);background:rgba(10,10,10,.55);border:1px solid var(--line);padding:8px 10px;pointer-events:none}
+#legend .li{display:flex;align-items:center;gap:7px}
+#legend .gap{height:3px}
+#legend svg{flex:0 0 auto;display:block}
+footer{border-top:1px solid var(--line);padding:7px 16px;color:var(--g1);font-size:11px;display:flex;gap:6px 14px;flex-wrap:wrap;align-items:center;flex:0 0 auto;background:rgba(10,10,10,.94);z-index:3}
+footer .right{margin-left:auto;display:flex;gap:12px;align-items:center}
+footer button{background:none;border:1px solid var(--line);color:var(--g2);font:inherit;padding:1px 10px;cursor:pointer}
+footer button:hover,footer button:focus-visible{border-color:var(--g2);color:var(--ink);outline:none}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media (max-width:760px){
+  header{padding:8px 12px 7px;gap:4px 10px}
+  h1{font-size:13px}
+  #target-line{max-width:100%;width:100%}
+  .status-line{margin-left:0;width:100%;gap:10px;font-size:11.5px}
+  #legend{display:none}
+  #findings{left:8px;right:8px;width:auto;bottom:8px;max-height:min(28%,150px)}
+  footer{padding:6px 12px;font-size:10.5px}
+  footer .right{width:100%;margin-left:0;justify-content:space-between}
+}
+</style>
+</head>
+<body>
+<header>
+  <h1><span class="mark">▚</span>re-audit<span class="meta"> · <b id="run-id">—</b></span></h1>
+  <div class="meta" id="target-line"><b id="target">—</b></div>
+  <span id="type-badge" class="badge" hidden></span>
+  <div class="status-line">
+    <span><span id="pill" class="pill unknown">—</span></span>
+    <span><i class="sep">·</i> elapsed <b id="elapsed">—</b></span>
+    <span><i class="sep">·</i> stages <b id="n-stages">0/7</b></span>
+    <span><i class="sep">·</i> findings <b id="n-findings">0</b></span>
+    <span><i class="sep">·</i> errors <b id="n-errors">0</b></span>
+  </div>
+</header>
+<div id="banner" class="banner" hidden></div>
+<main id="stage">
+  <canvas id="bg" aria-hidden="true"></canvas>
+  <canvas id="fg" role="img" aria-label="Audit pipeline: detect, read, strings, secrets, then binary or APK analysis, then summary"></canvas>
+  <div id="empty">Waiting for the run…</div>
+  <div id="tip" hidden></div>
+  <section id="findings" hidden aria-label="Findings">
+    <h2>Findings <b id="f-count">0</b></h2>
+    <ul id="f-list"></ul>
+  </section>
+  <div id="legend" aria-hidden="true">
+    <span class="li"><svg width="16" height="16"><circle cx="8" cy="8" r="5.5" fill="none" stroke="#8e8e8e" stroke-dasharray="2 2.4"/></svg>pending</span>
+    <span class="li"><svg width="16" height="16"><circle cx="8" cy="8" r="5.5" fill="none" stroke="#f4f4f4"/><circle cx="8" cy="8" r="8" fill="none" stroke="#f4f4f4" opacity=".3"/></svg>running</span>
+    <span class="li"><svg width="16" height="16"><circle cx="8" cy="8" r="5.5" fill="#d0d0d0" stroke="#a8a8a8"/></svg>done</span>
+    <span class="li"><svg width="16" height="16"><circle cx="8" cy="8" r="5.5" fill="none" stroke="#f4f4f4" stroke-width="2.4"/><path d="M5.4 5.4 L10.6 10.6 M10.6 5.4 L5.4 10.6" stroke="#f4f4f4" stroke-width="1.4"/></svg>error</span>
+    <span class="li"><svg width="16" height="16"><circle cx="8" cy="8" r="5.5" fill="#1e1e1e" stroke="#6a6a6a" opacity=".55"/></svg>skipped</span>
+    <span class="gap"></span>
+    <span class="li"><svg width="16" height="16"><circle cx="8" cy="8" r="3.2" fill="#cfcfcf"/></svg>check ok</span>
+    <span class="li"><svg width="16" height="16"><circle cx="8" cy="8" r="4.8" fill="#f4f4f4"/><path d="M6 6 L10 10 M10 6 L6 10" stroke="#0a0a0a" stroke-width="1.3"/></svg>check failed</span>
+    <span class="li"><svg width="16" height="16"><circle cx="8" cy="8" r="3.8" fill="none" stroke="#f4f4f4"/><circle cx="8" cy="8" r="1.3" fill="#f4f4f4"/></svg>worth a look</span>
+  </div>
+</main>
+<footer>
+  <span id="foot-left">Stage times are measured; the animation is paced so each step is visible.</span>
+  <span class="right"><button id="replay" type="button" hidden>Replay</button><span id="foot-right"></span></span>
+</footer>
+<div id="sr" class="sr" aria-live="polite"></div>
+<script id="dash-state" type="application/json">__STATE__</script>
+<script nonce="__NONCE__">
+(function () {
+"use strict";
+
+// ---------------------------------------------------------------- helpers
+var TAU = Math.PI * 2;
+function $(id) { return document.getElementById(id); }
+function num(v) { v = Number(v); return isFinite(v) ? v : 0; }
+function str(v) { return v === null || v === undefined ? "" : String(v); }
+function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+function ease(x) { x = clamp(x, 0, 1); return 1 - (1 - x) * (1 - x); }
+function ink(a) { return "rgba(244,244,244," + a.toFixed(3) + ")"; }
+function now() { return performance.now() / 1000; }
+var reduced = false;
+try { reduced = !!matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) {}
+
+function fmtMs(ms) {
+  ms = num(ms);
+  if (ms < 1) return ms.toFixed(2) + " ms";
+  if (ms < 10) return ms.toFixed(1) + " ms";
+  if (ms < 1000) return Math.round(ms) + " ms";
+  if (ms < 60000) return (ms / 1000).toFixed(1) + " s";
+  return Math.floor(ms / 60000) + "m " + Math.round((ms % 60000) / 1000) + "s";
+}
+function fmtBytes(n) {
+  n = num(n);
+  if (n < 1024) return n + " B";
+  if (n < 1048576) return (n / 1024).toFixed(1) + " KB";
+  return (n / 1048576).toFixed(1) + " MB";
+}
+function fit(s, n) { s = str(s); return s.length > n ? s.slice(0, n - 1) + "…" : s; }
+
+var COL = { ink: "#f4f4f4", g1: "#8e8e8e", g2: "#a8a8a8", g3: "#d0d0d0" };
+var FONT = "ui-monospace,Menlo,Consolas,monospace";
+function font(w, px) { return w + " " + px + "px " + FONT; }
+
+// ------------------------------------------------------------ pipeline model
+var IDS = ["detect", "read", "strings", "secrets", "binary", "apk", "summary"];
+// u = position along the flow, v = lane (binary / apk are alternative branches)
+var LAY = {
+  detect: { u: 0, v: 0 }, read: { u: 1, v: 0 }, strings: { u: 2, v: 0 }, secrets: { u: 3, v: 0 },
+  binary: { u: 4, v: -1 }, apk: { u: 4, v: 1 }, summary: { u: 5, v: 0 }
+};
+var EDGES = [["detect", "read"], ["read", "strings"], ["strings", "secrets"], ["secrets", "binary"],
+             ["secrets", "apk"], ["binary", "summary"], ["apk", "summary"]];
+var HAS_SATS = { strings: 1, secrets: 1, binary: 1, apk: 1 };
+var GAP = { start: 0.18, skip: 0.05, find: 0.28, run: 0.5 };   // pacing between beats (s)
+var KIND_ORDER = { end: 0, skip: 1, start: 2, find: 3, run: 4 };
+var COMET_S = 0.9;
+
+var mode = "live";        // "live" | "snapshot"
+var state = null;         // newest raw state from the server (or the snapshot)
+var replayMode = false;   // true when the run had already finished when we first saw it
+var beats = [], seen = {}, cursor = 0, lastPlayed = null;
+var disp = null;          // what is currently *shown* (advances beat by beat)
+var pollTimer = null, fetchedAt = 0, disconnect = false;
+
+function freshDisp() {
+  var stages = {};
+  IDS.forEach(function (id) {
+    stages[id] = { id: id, status: "pending", since: -9, endedAt: -9, ms: null, note: "", checks: [], error: "", satAt: -9 };
+  });
+  return { stages: stages, arrived: [], comets: [], rings: [], runStatus: "running", lastT: null, pulseAt: -9 };
+}
+disp = freshDisp();
+
+function rawStage(id) {
+  if (!state) return null;
+  for (var i = 0; i < state.stages.length; i++) if (state.stages[i].id === id) return state.stages[i];
+  return null;
+}
+
+// Real recorded events -> ordered "beats". The presenter replays them at a
+// readable pace; a run that is still in progress is shown as it happens.
+function deriveBeats(st) {
+  var out = [], last = 0, detectEnd = 0;
+  st.stages.forEach(function (s, i) {
+    if (IDS.indexOf(s.id) < 0) return;
+    if (s.id === "detect" && s.t0 != null && s.ms != null) detectEnd = num(s.t0) + num(s.ms) / 1000;
+  });
+  st.stages.forEach(function (s, i) {
+    if (IDS.indexOf(s.id) < 0) return;
+    var t0 = s.t0 == null ? null : num(s.t0);
+    if (s.status === "skipped") {
+      out.push({ key: s.id + ":skip", kind: "skip", stage: s.id, t: Math.max(t0 === null ? 0 : t0, detectEnd), ord: i });
+      return;
+    }
+    if (t0 !== null) out.push({ key: s.id + ":start", kind: "start", stage: s.id, t: t0, ord: i });
+    if ((s.status === "done" || s.status === "failed") && s.ms != null) {
+      // A stage can finish in under a clock tick (summary is ~0 ms). Ties sort
+      // "end" before "start", so keep a stage's end strictly after its own start.
+      out.push({ key: s.id + ":end", kind: "end", stage: s.id, t: (t0 === null ? 0 : t0) + Math.max(num(s.ms) / 1000, 2e-6), ms: num(s.ms), ord: i });
+    }
+  });
+  (st.findings || []).forEach(function (f, j) {
+    out.push({ key: "f:" + j, kind: "find", stage: str(f.stage), t: num(f.t), f: f, ord: j });
+  });
+  out.forEach(function (b) { if (b.t > last) last = b.t; });
+  if (st.status !== "running") out.push({ key: "run:end", kind: "run", t: last + 1e-6, ord: 99 });
+  return out;
+}
+function cmpBeat(a, b) { return (a.t - b.t) || (KIND_ORDER[a.kind] - KIND_ORDER[b.kind]) || (a.ord - b.ord); }
+
+function ingest(st) {
+  if (!st || typeof st !== "object" || !Array.isArray(st.stages)) return;
+  var first = state === null;
+  state = st;
+  if (first) replayMode = st.status !== "running";
+  var t = now(), added = false, fresh = deriveBeats(st);
+  fresh.forEach(function (b) {
+    if (seen[b.key]) return;
+    seen[b.key] = true; b.seenAt = t; beats.push(b); added = true;
+  });
+  if (added) {                       // keep the not-yet-played tail in real-time order
+    var rest = beats.splice(cursor);
+    rest.sort(cmpBeat);
+    beats = beats.concat(rest);
+  }
+  $("empty").hidden = true;
+  renderMeta();
+  if (first && reduced) playAllNow();
+}
+
+function restart() {
+  if (!state) return;
+  seen = {}; beats = []; cursor = 0; lastPlayed = null; disp = freshDisp();
+  $("f-list").textContent = ""; $("findings").hidden = true; $("f-count").textContent = "0";
+  replayMode = true;
+  var t = now();
+  deriveBeats(state).forEach(function (b) { seen[b.key] = true; b.seenAt = t; beats.push(b); });
+  beats.sort(cmpBeat);
+  renderMeta();
+  if (reduced) playAllNow();
+}
+
+// ------------------------------------------------------------------ presenter
+function stepPresenter(t) {
+  while (cursor < beats.length) {
+    var b = beats[cursor];
+    var gap = b.kind === "end" ? clamp(b.ms / 1000, 0.6, 6) : GAP[b.kind];
+    var ready = Math.max(b.seenAt + (cursor === 0 && replayMode ? 0.35 : 0), lastPlayed === null ? 0 : lastPlayed + gap);
+    if (t < ready) break;
+    cursor++;                 // advance first: renderMeta() inside play() reads `cursor`
+    play(b, ready);
+    lastPlayed = ready;
+  }
+}
+function playAllNow() {
+  var t = now() - 30;
+  while (cursor < beats.length) { cursor++; play(beats[cursor - 1], t); }
+  lastPlayed = t;
+  renderMeta();
+}
+
+function announce(text) { $("sr").textContent = text; }
+
+function play(b, at) {
+  var S = disp.stages[b.stage];
+  if (b.kind === "start") {
+    S.status = "running"; S.since = at;
+  } else if (b.kind === "skip") {
+    S.status = "skipped";
+  } else if (b.kind === "end") {
+    var raw = rawStage(b.stage) || {};
+    S.status = raw.status === "failed" ? "failed" : "done";
+    S.endedAt = at; S.ms = num(raw.ms); S.note = str(raw.note); S.error = str(raw.error);
+    S.checks = Array.isArray(raw.checks) ? raw.checks : []; S.satAt = at;
+    announce(b.stage + (S.status === "failed" ? " failed" : " done") + " in " + fmtMs(S.ms));
+  } else if (b.kind === "find") {
+    if (reduced) land({ f: b.f }, at); else disp.comets.push({ from: b.stage, f: b.f, at: at, n: disp.comets.length });
+  } else if (b.kind === "run") {
+    disp.runStatus = state.status;
+  }
+  if (b.t) disp.lastT = b.t;
+  renderMeta();
+}
+
+function land(c, at) {
+  disp.arrived.push(c.f);
+  disp.pulseAt = at; disp.rings.push(at);
+  addFinding(c.f);
+  renderMeta();
+}
+
+function addFinding(f) {
+  var li = document.createElement("li"), sev = document.createElement("span"), txt = document.createElement("span");
+  var s = str(f.sev).toLowerCase();
+  sev.className = "sev " + (["critical", "high", "medium", "low", "info"].indexOf(s) >= 0 ? s : "info");
+  sev.textContent = str(f.sev);
+  txt.className = "txt"; txt.textContent = str(f.text).replace(/^[A-Za-z]+:\s*/, ""); txt.title = str(f.text);
+  li.appendChild(sev); li.appendChild(txt);
+  $("f-list").appendChild(li);
+  $("findings").hidden = false;
+  $("f-count").textContent = String(disp.arrived.length);
+}
+
+// --------------------------------------------------------------------- DOM
+function showBanner(text, isErr) {
+  var b = $("banner");
+  b.textContent = text; b.className = "banner" + (isErr ? " err" : ""); b.hidden = false;
+}
+function elapsedText() {
+  if (!state) return "—";
+  if (mode === "live" && !replayMode && disp.runStatus === "running") return fmtMs((Date.now() / 1000 - num(state.started)) * 1000);
+  if (disp.lastT !== null) return fmtMs((disp.lastT - num(state.started)) * 1000);
+  return fmtMs(0);
+}
+function renderMeta() {
+  if (!state) return;
+  $("run-id").textContent = str(state.run) || "—";
+  var tgt = $("target"); tgt.textContent = str(state.target) || "—"; tgt.title = str(state.target_path);
+  var badge = $("type-badge");
+  if (state.type) { badge.hidden = false; badge.textContent = str(state.type) + (state.size_bytes != null ? " · " + fmtBytes(state.size_bytes) : ""); }
+  var pill = $("pill"), rs = disp.runStatus;
+  pill.className = "pill " + (rs === "done" || rs === "failed" ? rs : "running");
+  pill.textContent = rs === "done" ? "done" : rs === "failed" ? "failed" : "running";
+  var fin = 0, errs = 0;
+  IDS.forEach(function (id) {
+    var s = disp.stages[id].status;
+    if (s === "done" || s === "failed" || s === "skipped") fin++;
+    if (s === "failed") errs++;
+  });
+  $("n-stages").textContent = fin + "/" + IDS.length;
+  $("n-findings").textContent = String(disp.arrived.length);
+  $("n-errors").textContent = String(errs);
+  $("elapsed").textContent = elapsedText();
+  var presenting = cursor < beats.length;
+  $("replay").hidden = !(state.status !== "running" && !presenting);
+  if (state.status === "failed" && disp.runStatus === "failed") showBanner("Run failed: " + (str(state.error) || "error"), true);
+  else if (replayMode && presenting) showBanner((mode === "snapshot" ? "Snapshot replay" : "Replay") + " — paced for viewing · measured run time " + fmtMs(state.duration_ms), false);
+  else $("banner").hidden = true;
+  $("foot-left").textContent = disconnect ? "Server connection lost — showing the last state."
+    : mode === "snapshot" ? "Snapshot — a saved run, replayed from its recorded timings. Stage times are measured."
+    : "Stage times are measured; the animation is paced so each step is visible.";
+  $("foot-right").textContent = mode === "live" && fetchedAt ? "last response " + new Date(fetchedAt).toLocaleTimeString() : "";
+}
+
+// ------------------------------------------------------------------ layout
+var W = 0, H = 0, DPR = 1;
+var bgCv = $("bg"), fgCv = $("fg"), bgx = bgCv.getContext("2d"), fx = fgCv.getContext("2d");
+
+// Two layouts. "wide": left-to-right pipeline, binary/apk as two lanes, labels
+// below the nodes. "tall" (phones / narrow portrait windows): a top-to-bottom
+// column with labels to the right of each node, binary/apk side by side.
+var SLOTS = { strings: 4, secrets: 2, binary: 8, apk: 9 };   // satellites per stage (layout only)
+function layout() {
+  var tall = W < 560 || W < H * 0.75, compact = W < 900;
+  var r = clamp(Math.min(W, H) * (tall ? 0.05 : compact ? 0.042 : 0.045), 16, 28);
+  var pos = {};
+  if (tall) {
+    var top = 34, reserve = Math.min(H * 0.28, 150) + 14;               // room kept for the findings panel
+    var unit = clamp((H - top - reserve - 30) / 6.6, 44, 92), mainX = Math.max(56, W * 0.28);
+    // the binary/apk row carries its labels underneath, so summary sits further below it
+    var yOf = { detect: 0, read: 1, strings: 2, secrets: 3, binary: 4.4, apk: 4.4, summary: 6.5 };
+    IDS.forEach(function (id) {
+      pos[id] = { x: id === "apk" ? W * 0.72 : mainX, y: top + yOf[id] * unit };
+    });
+  } else {
+    var padX = Math.max(compact ? 64 : 80, W * 0.075), lane = Math.min(H * 0.27, 150);
+    IDS.forEach(function (id) {
+      pos[id] = { x: padX + (LAY[id].u / 5) * (W - padX * 2), y: H * 0.46 + LAY[id].v * lane };
+    });
+  }
+  return {
+    tall: tall, compact: compact, r: r, pos: pos,
+    satA: function (n) { return compact || tall ? r + 14 + 1.9 * n : r + 22 + 2.4 * n; }
+  };
+}
+function nodeR(id, L) { return id === "summary" ? L.r * 1.25 : L.r; }
+
+function resize() {
+  var st = $("stage");
+  W = st.clientWidth || window.innerWidth; H = st.clientHeight || window.innerHeight - 100;
+  DPR = Math.min(2, window.devicePixelRatio || 1);
+  fgCv.width = Math.round(W * DPR); fgCv.height = Math.round(H * DPR);
+  bgResize(); lastBg = -1;
+}
+var rt = null;
+window.addEventListener("resize", function () { if (rt) clearTimeout(rt); rt = setTimeout(resize, 120); });
+
+// -------------------------------------------------------------- background
+// Low-resolution drifting grey "cloud" + a few twinkling specks, scaled up
+// without smoothing so it reads as chunky pixels.
+var BW = 0, BH = 0, specks = [], CELL = 14;
+function bgResize() {
+  BW = Math.max(8, Math.ceil(W / CELL)); BH = Math.max(8, Math.ceil(H / CELL));
+  bgCv.width = BW; bgCv.height = BH;
+  var n = Math.round(BW * BH * 0.0015) + 1, seed = 20240611;
+  function rnd() { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; }
+  specks = [];
+  for (var i = 0; i < n; i++) specks.push({ x: Math.floor(rnd() * BW), y: Math.floor(rnd() * BH), ph: rnd() * TAU, sp: 0.3 + rnd() * 0.5, b: 0.5 + rnd() * 0.5 });
+}
+function drawBg(t) {
+  var img = bgx.createImageData(BW, BH), d = img.data, tt = reduced ? 3 : t, x, y, i, v, br;
+  for (y = 0; y < BH; y++) for (x = 0; x < BW; x++) {
+    v = 0.62 * Math.sin((x * 0.62 - y * 0.36) * 0.30 - tt * 0.35 + 0.35)
+      + 0.30 * Math.sin((x * -0.36 - y * 0.62) * 0.17 + tt * 0.22 + 1.7)
+      + 0.16 * Math.sin((x + y) * 0.09 - tt * 0.12 + 2.6);
+    v = Math.abs(v / 1.08) * 0.7 + 0.3; v = v * v;
+    br = 14 + v * 28; i = (y * BW + x) * 4;
+    d[i] = br; d[i + 1] = br; d[i + 2] = br; d[i + 3] = 255;
+  }
+  specks.forEach(function (s) {
+    var tw = reduced ? 0.5 : 0.5 + 0.5 * Math.sin(tt * s.sp + s.ph), val = Math.round(24 + tw * tw * tw * s.b * 40);
+    if (val < 34) return;
+    var k = (s.y * BW + s.x) * 4; d[k] = val; d[k + 1] = val; d[k + 2] = val;
+  });
+  bgx.putImageData(img, 0, 0);
+}
+
+// ----------------------------------------------------------------- drawing
+function cubic(p0, p1, p2, p3, t) {
+  var u = 1 - t;
+  return u * u * u * p0 + 3 * u * u * t * p1 + 3 * u * t * t * p2 + t * t * t * p3;
+}
+function edgeGeom(a, b, L) {
+  var pa = L.pos[a], pb = L.pos[b], ra = nodeR(a, L), rb = nodeR(b, L), g;
+  if (L.tall) {
+    g = { sx: pa.x, sy: pa.y + ra + 3, ex: pb.x, ey: pb.y - rb - 6 };
+    g.c1x = g.sx; g.c1y = g.sy + (g.ey - g.sy) * 0.5; g.c2x = g.ex; g.c2y = g.ey - (g.ey - g.sy) * 0.5;
+  } else {
+    g = { sx: pa.x + ra + 3, sy: pa.y, ex: pb.x - rb - 6, ey: pb.y };
+    g.c1x = g.sx + (g.ex - g.sx) * 0.5; g.c1y = g.sy; g.c2x = g.ex - (g.ex - g.sx) * 0.5; g.c2y = g.ey;
+  }
+  return g;
+}
+function drawEdges(L, t) {
+  EDGES.forEach(function (e) {
+    var A = disp.stages[e[0]], B = disp.stages[e[1]], g = edgeGeom(e[0], e[1], L);
+    var off = A.status === "skipped" || B.status === "skipped";
+    var active = !off && B.status === "running";
+    var through = !off && (A.status === "done" || A.status === "failed") && (B.status === "done" || B.status === "failed" || B.status === "running");
+    var armed = !off && (A.status === "done" || A.status === "failed");
+    fx.beginPath(); fx.moveTo(g.sx, g.sy); fx.bezierCurveTo(g.c1x, g.c1y, g.c2x, g.c2y, g.ex, g.ey);
+    fx.setLineDash(off ? [2, 4] : []);
+    fx.strokeStyle = active ? ink(0.6) : through ? ink(0.42) : armed ? ink(0.26) : off ? ink(0.09) : ink(0.14);
+    fx.lineWidth = active ? 1.5 : 1.1; fx.stroke(); fx.setLineDash([]);
+    if (active && !reduced) {
+      for (var k = 0; k < 3; k++) {
+        var p = (t * 0.5 + k / 3) % 1;
+        fx.beginPath(); fx.arc(cubic(g.sx, g.c1x, g.c2x, g.ex, p), cubic(g.sy, g.c1y, g.c2y, g.ey, p), 2.1, 0, TAU);
+        fx.fillStyle = ink(0.9); fx.fill();
+      }
+    }
+    var ang = Math.atan2(g.ey - g.c2y, g.ex - g.c2x);
+    fx.beginPath(); fx.moveTo(g.ex + Math.cos(ang) * 4, g.ey + Math.sin(ang) * 4);
+    fx.lineTo(g.ex - Math.cos(ang - 0.45) * 6, g.ey - Math.sin(ang - 0.45) * 6);
+    fx.lineTo(g.ex - Math.cos(ang + 0.45) * 6, g.ey - Math.sin(ang + 0.45) * 6);
+    fx.closePath(); fx.fillStyle = active ? ink(0.85) : off ? ink(0.12) : ink(through ? 0.5 : 0.28); fx.fill();
+  });
+}
+
+function satGeom(id, L, t, i, n) {
+  var p = L.pos[id], r = nodeR(id, L), a = L.satA(n), b = r + 8, rot = -0.3;
+  var spin = reduced ? 0 : (disp.stages[id].status === "running" ? 0.12 : 0.05);
+  var th = i / n * TAU + 0.7 + t * TAU * spin, ex = a * Math.cos(th), ey = b * Math.sin(th);
+  return { x: p.x + ex * Math.cos(rot) - ey * Math.sin(rot), y: p.y + ex * Math.sin(rot) + ey * Math.cos(rot), a: a, b: b, rot: rot };
+}
+function drawSats(id, L, t, hotIdx) {
+  var S = disp.stages[id], n = S.checks.length;
+  if (!n || (S.status !== "done" && S.status !== "failed")) return;
+  var p = L.pos[id], g0 = satGeom(id, L, t, 0, n);
+  fx.beginPath(); fx.ellipse(p.x, p.y, g0.a, g0.b, g0.rot, 0, TAU); fx.strokeStyle = ink(0.15); fx.lineWidth = 1; fx.stroke();
+  for (var i = 0; i < n; i++) {
+    var k = reduced ? 1 : ease((t - (S.satAt + 0.12 + i * 0.07)) / 0.25);
+    if (k <= 0) continue;
+    var g = satGeom(id, L, t, i, n), c = S.checks[i], st = c.state;
+    fx.save();
+    if (k < 1) { fx.beginPath(); fx.arc(g.x, g.y, 3 + (1 - k) * 9, 0, TAU); fx.strokeStyle = ink(0.5 * k); fx.lineWidth = 1; fx.stroke(); }
+    if (hotIdx === i) { fx.beginPath(); fx.arc(g.x, g.y, 9, 0, TAU); fx.strokeStyle = ink(0.55); fx.lineWidth = 1; fx.stroke(); }
+    if (st === "bad") {
+      var rb = 4.8 * k; fx.beginPath(); fx.arc(g.x, g.y, rb, 0, TAU); fx.fillStyle = COL.ink; fx.fill();
+      fx.beginPath(); fx.moveTo(g.x - 2, g.y - 2); fx.lineTo(g.x + 2, g.y + 2); fx.moveTo(g.x + 2, g.y - 2); fx.lineTo(g.x - 2, g.y + 2);
+      fx.strokeStyle = "#0a0a0a"; fx.lineWidth = 1.3; fx.stroke();
+    } else if (st === "note") {
+      fx.beginPath(); fx.arc(g.x, g.y, 3.8 * k, 0, TAU); fx.fillStyle = "#0e0e0e"; fx.fill(); fx.strokeStyle = COL.ink; fx.lineWidth = 1.2; fx.stroke();
+      fx.beginPath(); fx.arc(g.x, g.y, 1.3 * k, 0, TAU); fx.fillStyle = COL.ink; fx.fill();
+    } else if (st === "na") {
+      fx.setLineDash([1.6, 1.8]); fx.beginPath(); fx.arc(g.x, g.y, 3 * k, 0, TAU); fx.strokeStyle = ink(0.4); fx.lineWidth = 1; fx.stroke(); fx.setLineDash([]);
+    } else {
+      fx.beginPath(); fx.arc(g.x, g.y, 3.2 * k, 0, TAU); fx.fillStyle = "#cfcfcf"; fx.fill();
+    }
+    fx.restore();
+  }
+}
+
+function drawNode(id, idx, L, t, hover) {
+  var S = disp.stages[id], p = L.pos[id], r = nodeR(id, L), x = p.x, y = p.y, s = S.status;
+  fx.save();
+  if (s === "skipped") fx.globalAlpha = 0.38;
+  if (s === "running" && !reduced) {
+    for (var i = 0; i < 2; i++) {
+      var ph = (t * 0.55 + i * 0.5) % 1;
+      fx.beginPath(); fx.arc(x, y, r + 4 + ph * 16, 0, TAU); fx.strokeStyle = ink(0.42 * (1 - ph)); fx.lineWidth = 1.2; fx.stroke();
+    }
+  }
+  var burst = (t - S.endedAt) / 0.55;
+  if (!reduced && burst >= 0 && burst < 1 && (s === "done" || s === "failed")) {
+    fx.beginPath(); fx.arc(x, y, r + 2 + burst * 20, 0, TAU); fx.strokeStyle = ink((s === "failed" ? 0.8 : 0.55) * (1 - burst)); fx.lineWidth = s === "failed" ? 2 : 1.4; fx.stroke();
+  }
+  var g = fx.createRadialGradient(x - r * 0.3, y - r * 0.35, r * 0.1, x, y, r);
+  if (s === "done") { g.addColorStop(0, "#2c2c2c"); g.addColorStop(1, "#1c1c1c"); }
+  else if (s === "failed") { g.addColorStop(0, "#2a2a2a"); g.addColorStop(1, "#222"); }
+  else { g.addColorStop(0, "#181818"); g.addColorStop(1, "#0f0f0f"); }
+  fx.beginPath(); fx.arc(x, y, r, 0, TAU); fx.fillStyle = g; fx.fill();
+  fx.shadowColor = "rgba(200,200,200," + (s === "running" ? 0.35 : s === "done" ? 0.16 : 0) + ")";
+  fx.shadowBlur = s === "running" ? 18 : 10;
+  if (s === "pending") { fx.setLineDash([3, 3.4]); fx.lineWidth = 1.2; fx.strokeStyle = COL.g1; fx.stroke(); fx.setLineDash([]); }
+  else if (s === "running") { fx.lineWidth = 1.8; fx.strokeStyle = COL.ink; fx.stroke(); }
+  else if (s === "done") { fx.lineWidth = 1.4; fx.strokeStyle = COL.g2; fx.stroke(); }
+  else if (s === "failed") { fx.lineWidth = 2.6; fx.strokeStyle = COL.ink; fx.stroke(); }
+  else { fx.lineWidth = 1.2; fx.strokeStyle = COL.g1; fx.stroke(); }
+  fx.shadowBlur = 0;
+  if (s === "running" && !reduced) {
+    var a0 = t * 2.6; fx.beginPath(); fx.arc(x, y, r, a0, a0 + Math.PI * 0.55); fx.lineWidth = 2.8; fx.strokeStyle = COL.ink; fx.stroke();
+  }
+  fx.textAlign = "center"; fx.textBaseline = "middle";
+  if (id === "summary") {
+    fx.font = font(600, Math.round(r * 0.68)); fx.fillStyle = COL.ink; fx.fillText(String(disp.arrived.length), x, y + 1);
+  } else if (s === "failed") {
+    var xx = r * 0.42; fx.beginPath(); fx.moveTo(x - xx, y - xx); fx.lineTo(x + xx, y + xx); fx.moveTo(x + xx, y - xx); fx.lineTo(x - xx, y + xx);
+    fx.lineWidth = 2.2; fx.strokeStyle = COL.ink; fx.stroke();
+  } else {
+    fx.font = font(400, 11); fx.fillStyle = s === "running" ? COL.ink : s === "done" ? COL.g3 : COL.g1; fx.fillText(("0" + (idx + 1)).slice(-2), x, y + 1);
+  }
+  if (s === "done") {
+    var tr = Math.max(4.5, r * 0.3), bx = x + r * 0.7, by = y - r * 0.7;
+    fx.beginPath(); fx.arc(bx, by, tr, 0, TAU); fx.fillStyle = "#0a0a0a"; fx.fill(); fx.strokeStyle = COL.g3; fx.lineWidth = 1; fx.stroke();
+    fx.beginPath(); fx.moveTo(bx - tr * 0.45, by); fx.lineTo(bx - tr * 0.1, by + tr * 0.38); fx.lineTo(bx + tr * 0.5, by - tr * 0.4);
+    fx.strokeStyle = COL.ink; fx.lineWidth = 1.4; fx.stroke();
+  }
+  fx.restore();
+
+  drawSats(id, L, t, hover && hover.id === id ? hover.sat : -1);
+
+  drawLabel(id, L, S, x, y, r);
+}
+// Label = name / result / timing. Below the node (wide) or to its right (tall,
+// except the two side-by-side branch nodes, which keep the label underneath).
+function drawLabel(id, L, S, x, y, r) {
+  var s = S.status, dim = s === "skipped", right = L.tall && id !== "binary" && id !== "apk";
+  var maxCh = L.tall ? (right ? Math.floor((W - x - r - 24) / 6.4) : 24) : 40, lx = x, ly, align = "center";
+  if (right) {
+    lx = x + (HAS_SATS[id] ? L.satA(SLOTS[id]) : r) + 12; align = "left"; ly = y - 14;
+  } else {
+    ly = y + r + (HAS_SATS[id] ? 24 : 13);
+  }
+  fx.textAlign = align; fx.textBaseline = "middle";
+  fx.font = font(600, L.tall ? 11.5 : 12); fx.fillStyle = dim ? COL.g1 : COL.ink; fx.fillText(id, lx, ly);
+  var l2 = s === "skipped" ? "skipped" : s === "failed" ? S.error || "error" : id === "summary" ? sevLine() : S.note;
+  var l3 = s === "running" ? "running…" : s === "pending" ? "waiting" : S.ms != null && s !== "skipped" ? fmtMs(S.ms) : "";
+  fx.font = font(400, L.tall ? 10.5 : 11); fx.fillStyle = dim ? ink(0.4) : COL.g2; if (l2) fx.fillText(fit(l2, maxCh), lx, ly + 14);
+  fx.font = font(400, L.tall ? 10 : 10.5); fx.fillStyle = s === "pending" ? ink(0.34) : COL.g1; if (l3) fx.fillText(l3, lx, ly + 28);
+}
+function sevLine() {
+  var c = {}, parts = [];
+  disp.arrived.forEach(function (f) { c[f.sev] = (c[f.sev] || 0) + 1; });
+  ["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"].forEach(function (s) { if (c[s]) parts.push(s + " " + c[s]); });
+  if (parts.length) return parts.join(" · ");
+  return disp.stages.summary.status === "done" ? "no findings" : "";
+}
+
+function drawComets(L, t) {
+  var to = L.pos.summary;
+  for (var i = disp.comets.length - 1; i >= 0; i--) {
+    var c = disp.comets[i], from = L.pos[c.from] || L.pos.secrets, p = (t - c.at) / COMET_S;
+    if (p >= 1) { disp.comets.splice(i, 1); land(c, t); continue; }
+    if (p < 0) continue;
+    var dx = to.x - from.x, dy = to.y - from.y, d = Math.hypot(dx, dy) || 1, side = c.n % 2 ? 1 : -1;
+    var cx = (from.x + to.x) / 2 - dy / d * d * 0.22 * side, cy = (from.y + to.y) / 2 + dx / d * d * 0.22 * side;
+    var e = Math.pow(p, 1.5), prev = null;
+    function at(q) { var u = 1 - q; return { x: u * u * from.x + 2 * u * q * cx + q * q * to.x, y: u * u * from.y + 2 * u * q * cy + q * q * to.y }; }
+    fx.lineCap = "round";
+    for (var s = 10; s >= 0; s--) {
+      var pt = at(Math.max(0, e - (s / 10) * 0.25)), f = 1 - s / 10;
+      if (prev) { fx.strokeStyle = ink(0.6 * f * f); fx.lineWidth = 0.6 + 2.6 * f; fx.beginPath(); fx.moveTo(prev.x, prev.y); fx.lineTo(pt.x, pt.y); fx.stroke(); }
+      prev = pt;
+    }
+    fx.lineCap = "butt";
+    var hp = at(e), rg = fx.createRadialGradient(hp.x, hp.y, 0, hp.x, hp.y, 14);
+    rg.addColorStop(0, ink(0.3)); rg.addColorStop(1, ink(0)); fx.fillStyle = rg; fx.fillRect(hp.x - 14, hp.y - 14, 28, 28);
+    fx.beginPath(); fx.arc(hp.x, hp.y, 3.6, 0, TAU); fx.fillStyle = COL.ink; fx.fill();
+  }
+  var rp = L.pos.summary, rr = nodeR("summary", L);
+  for (var j = disp.rings.length - 1; j >= 0; j--) {
+    var q = (t - disp.rings[j]) / 0.6;
+    if (q >= 1) { disp.rings.splice(j, 1); continue; }
+    fx.beginPath(); fx.arc(rp.x, rp.y, rr + q * 24, 0, TAU); fx.strokeStyle = ink(0.7 * (1 - q)); fx.lineWidth = 1.5; fx.stroke();
+  }
+}
+
+var hover = null;   // { id, sat }
+function drawFg(t) {
+  fx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  fx.clearRect(0, 0, W, H);
+  var L = layout();
+  drawEdges(L, t);
+  var order = IDS.filter(function (id) { return !hover || hover.id !== id; });
+  if (hover) order.push(hover.id);
+  order.forEach(function (id) { drawNode(id, IDS.indexOf(id), L, t, hover); });
+  drawComets(L, t);
+}
+
+// ---------------------------------------------------------------- interaction
+function pointer(e) { var rc = fgCv.getBoundingClientRect(); return { x: e.clientX - rc.left, y: e.clientY - rc.top }; }
+function hit(mx, my) {
+  var L = layout(), best = null, bd = 1e9;
+  IDS.forEach(function (id) {
+    var p = L.pos[id], d = Math.hypot(p.x - mx, p.y - my);
+    if (d <= nodeR(id, L) + 10 && d < bd) { bd = d; best = { id: id, sat: -1 }; }
+  });
+  if (best) return best;
+  var t = now();
+  IDS.forEach(function (id) {
+    var S = disp.stages[id], n = S.checks.length;
+    for (var i = 0; i < n && (S.status === "done" || S.status === "failed"); i++) {
+      var g = satGeom(id, L, t, i, n);
+      if (Math.hypot(g.x - mx, g.y - my) <= 9) best = { id: id, sat: i };
+    }
+  });
+  return best;
+}
+function glyph(s) { return s === "bad" ? "✕" : s === "note" ? "◎" : s === "na" ? "◌" : "●"; }
+function row(parent, k, v, cls) {
+  var d = document.createElement("div"), i = document.createElement("i"), s = document.createElement("span");
+  d.className = "tt-row" + (cls ? " " + cls : ""); i.textContent = k; s.textContent = v; d.appendChild(i); d.appendChild(s); parent.appendChild(d);
+}
+function showTip(h, mx, my) {
+  var S = disp.stages[h.id], tip = $("tip");
+  tip.textContent = "";
+  var op = document.createElement("div"); op.className = "tt-op"; op.textContent = "stage " + (IDS.indexOf(h.id) + 1); tip.appendChild(op);
+  var lb = document.createElement("div"); lb.className = "tt-lbl"; lb.textContent = h.id; tip.appendChild(lb);
+  row(tip, "status", S.status);
+  if (S.ms != null && S.status !== "skipped") row(tip, "time", fmtMs(S.ms));
+  if (S.note) row(tip, "result", S.note);
+  if (S.error) row(tip, "error", S.error, "bad");
+  if (h.id === "summary") disp.arrived.forEach(function (f) { row(tip, f.sev, fit(f.text.replace(/^[A-Za-z]+:\s*/, ""), 38),f.sev === "HIGH" || f.sev === "CRITICAL" ? "bad" : ""); });
+  S.checks.forEach(function (c, i) { row(tip, glyph(c.state) + " " + c.label, c.value, c.state === "bad" ? "bad" : ""); });
+  tip.hidden = false;
+  var tw = tip.offsetWidth || 220, th = tip.offsetHeight || 80, x = mx + 16, y = my + 14;
+  if (x + tw > W - 8) x = mx - tw - 14;
+  if (y + th > H - 8) y = my - th - 12;
+  tip.style.left = Math.max(6, x) + "px"; tip.style.top = Math.max(6, y) + "px";
+}
+fgCv.addEventListener("pointermove", function (e) {
+  var p = pointer(e); hover = hit(p.x, p.y);
+  fgCv.className = hover ? "hot" : "";
+  if (hover) showTip(hover, p.x, p.y); else $("tip").hidden = true;
+});
+fgCv.addEventListener("pointerleave", function () { hover = null; fgCv.className = ""; $("tip").hidden = true; });
+$("replay").addEventListener("click", restart);
+
+// ---------------------------------------------------------------- main loop
+var lastBg = -1, lastTs = 0, bgAcc = 0, lastMeta = 0;
+function frame(ts) {
+  requestAnimationFrame(frame);
+  var t = now(), dt = lastTs ? Math.min(0.1, (ts - lastTs) / 1000) : 0; lastTs = ts;
+  stepPresenter(t);
+  bgAcc += dt;
+  if (lastBg < 0 || bgAcc > 0.055) { bgAcc = 0; drawBg(t); lastBg = t; }
+  drawFg(t);
+  if (t - lastMeta > 0.1) { lastMeta = t; if (state) $("elapsed").textContent = elapsedText(); }
+}
+
+// --------------------------------------------------------------------- data
+function statePath() { return location.pathname.replace(/\/?$/, "/") + "state.json"; }
+function poll(tries) {
+  tries = tries || 0;
+  var ctl = null; try { ctl = new AbortController(); } catch (e) {}
+  var timer = setTimeout(function () { if (ctl) ctl.abort(); }, 3000);
+  fetch(statePath(), { cache: "no-store", signal: ctl ? ctl.signal : undefined }).then(function (r) {
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    return r.json();
+  }).then(function (j) {
+    clearTimeout(timer); fetchedAt = Date.now(); disconnect = false;
+    ingest(j);
+    if (j.status !== "running" && pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+  }).catch(function () {
+    clearTimeout(timer);
+    if (tries < 3) { setTimeout(function () { poll(tries + 1); }, 250); return; }
+    if (state) { disconnect = true; renderMeta(); } else { $("empty").textContent = "Could not reach the dashboard server."; }
+  });
+}
+function readInline() {
+  var el = $("dash-state"), txt = el ? (el.textContent || "").trim() : "";
+  if (!txt || txt === "__STATE__") return null;
+  try { return JSON.parse(txt); } catch (e) { return null; }
+}
+function boot() {
+  resize();
+  requestAnimationFrame(frame);
+  var inline = readInline();
+  if (inline) { mode = "snapshot"; ingest(inline); return; }
+  poll();
+  pollTimer = setInterval(poll, 400);
+}
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
+})();
+</script>
+</body>
+</html>
