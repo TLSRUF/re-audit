@@ -6,56 +6,59 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-__NONCE__'; style-src 'nonce-__NONCE__'; connect-src 'self'; base-uri 'none'; form-action 'none'">
 <title>re-audit dashboard</title>
 <style nonce="__NONCE__">
-:root{--bg:#0a0a0a;--ink:#f4f4f4;--g1:#8e8e8e;--g2:#a8a8a8;--line:#2a2a2a}
+:root{--bg:#070a0f;--ink:#e8eef5;--g1:#6f7f92;--g2:#9aabbd;--line:#18222e;--acc:#46e3c7;--warn:#ffb347;--bad:#ff5c6c}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"DejaVu Sans Mono",monospace;font-size:13px;line-height:1.45;-webkit-font-smoothing:antialiased}
 body{height:100vh;height:100dvh;display:flex;flex-direction:column;overflow:hidden}
-header{border-bottom:1px solid var(--line);padding:10px 16px 9px;display:flex;flex-wrap:wrap;align-items:baseline;gap:5px 14px;flex:0 0 auto;background:rgba(10,10,10,.94);z-index:3}
+header{border-bottom:1px solid var(--line);padding:10px 16px 9px;display:flex;flex-wrap:wrap;align-items:baseline;gap:5px 14px;flex:0 0 auto;background:rgba(7,10,15,.94);z-index:3}
 h1{margin:0;font-size:14px;font-weight:600;letter-spacing:.2px;white-space:nowrap}
-h1 .mark{color:var(--g1);margin-right:6px}
+h1 .mark{color:var(--acc);margin-right:8px;display:inline-block;vertical-align:-2px}
 .meta{color:var(--g1);font-size:12px}
 .meta b{color:var(--g2);font-weight:500}
 #target-line{max-width:42vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .badge{display:inline-block;border:1px solid var(--g1);padding:0 6px;font-size:11px;letter-spacing:.5px;text-transform:uppercase;color:var(--ink);vertical-align:1px}
 .pill{border:1px solid var(--ink);padding:1px 8px;font-size:11px;letter-spacing:1px;text-transform:uppercase}
-.pill.running{animation:blink 1.2s steps(2,jump-none) infinite}
+.pill.running{border-color:var(--acc);color:var(--acc);animation:blink 1.2s steps(2,jump-none) infinite}
 .pill.done{border-color:var(--g2);color:var(--g2)}
-.pill.failed{border-color:var(--ink);background:var(--ink);color:var(--bg)}
+.pill.failed{border-color:var(--bad);background:var(--bad);color:var(--bg)}
 .pill.unknown{border-color:var(--g1);color:var(--g1);border-style:dashed}
 @keyframes blink{50%{opacity:.45}}
 .status-line{margin-left:auto;display:flex;gap:14px;flex-wrap:wrap;align-items:baseline;font-size:12px;color:var(--g1)}
 .status-line b{color:var(--ink);font-weight:600}
 .status-line .sep{color:var(--line);font-style:normal}
 .banner{margin:10px 16px 0;border:1px dashed var(--g1);padding:6px 10px;color:var(--g2);font-size:12px}
-.banner.err{border-style:solid;border-color:var(--ink);color:var(--ink)}
+.banner.err{border-style:solid;border-color:var(--bad);color:var(--bad)}
 main{flex:1 1 auto;position:relative;min-height:0;overflow:hidden}
 main canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
-#bg{image-rendering:pixelated}
 #fg{cursor:default}
 #fg.hot{cursor:pointer}
 #empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--g1);font-size:12px;letter-spacing:.3px;pointer-events:none;z-index:2}
-#tip{position:absolute;z-index:4;max-width:320px;background:rgba(14,14,14,.96);border:1px solid var(--g2);padding:8px 10px;font-size:11.5px;line-height:1.5;pointer-events:none;color:var(--ink);box-shadow:0 6px 24px rgba(0,0,0,.6)}
+#tip{position:absolute;z-index:4;max-width:320px;background:rgba(10,15,22,.96);border:1px solid var(--g2);padding:8px 10px;font-size:11.5px;line-height:1.5;pointer-events:none;color:var(--ink);box-shadow:0 6px 24px rgba(0,0,0,.6)}
 #tip .tt-op{color:var(--g1);letter-spacing:1px;text-transform:uppercase;font-size:10px}
 #tip .tt-lbl{font-weight:600;font-size:13px;margin:1px 0 4px;word-break:break-all}
 #tip .tt-row{color:var(--g2);display:flex;gap:10px;justify-content:space-between}
 #tip .tt-row i{color:var(--g1);font-style:normal;white-space:nowrap}
 #tip .tt-row span{text-align:right;word-break:break-all}
-#tip .tt-row.bad{color:var(--ink)}
-#findings{position:absolute;left:14px;bottom:12px;z-index:2;width:min(46%,520px);max-height:38%;display:flex;flex-direction:column;background:rgba(10,10,10,.72);border:1px solid var(--line);padding:8px 10px}
+#tip .tt-row.bad{color:var(--bad)}
+#findings{position:absolute;left:14px;bottom:12px;z-index:2;width:min(46%,520px);max-height:38%;display:flex;flex-direction:column;background:rgba(7,10,15,.72);border:1px solid var(--line);padding:8px 10px}
 #findings h2{margin:0 0 6px;font-size:10.5px;letter-spacing:1px;font-weight:500;color:var(--g1);text-transform:uppercase}
 #findings h2 b{color:var(--ink);font-weight:600}
 #f-list{list-style:none;margin:0;padding:0;overflow-y:auto;display:flex;flex-direction:column;gap:5px}
 #f-list li{display:flex;gap:8px;align-items:baseline;font-size:11.5px;color:var(--g2)}
 #f-list .sev{flex:0 0 auto;min-width:62px;text-align:center;border:1px solid var(--g1);padding:0 5px;font-size:10px;letter-spacing:.6px;color:var(--ink)}
-#f-list .sev.critical,#f-list .sev.high{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+#f-list .sev.critical,#f-list .sev.high{background:var(--bad);border-color:var(--bad);color:var(--bg)}
+#f-list .sev.medium{border-color:var(--warn);color:var(--warn)}
 #f-list .sev.low,#f-list .sev.info{border-style:dashed;color:var(--g1)}
 #f-list .txt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#legend{position:absolute;right:14px;bottom:12px;z-index:2;display:flex;flex-direction:column;gap:5px;font-size:10.5px;color:var(--g1);background:rgba(10,10,10,.55);border:1px solid var(--line);padding:8px 10px;pointer-events:none}
+#legend{position:absolute;right:14px;bottom:12px;z-index:2;display:flex;flex-direction:column;gap:5px;font-size:10.5px;color:var(--g1);background:rgba(7,10,15,.55);border:1px solid var(--line);padding:8px 10px;pointer-events:none}
 #legend .li{display:flex;align-items:center;gap:7px}
 #legend .gap{height:3px}
 #legend svg{flex:0 0 auto;display:block}
-footer{border-top:1px solid var(--line);padding:7px 16px;color:var(--g1);font-size:11px;display:flex;gap:6px 14px;flex-wrap:wrap;align-items:center;flex:0 0 auto;background:rgba(10,10,10,.94);z-index:3}
+/* short windows: the legend would run into the summary node, so shrink it, then drop it */
+@media (max-height:680px){#legend .gap,#legend .chk{display:none}}
+@media (max-height:460px){#legend{display:none}}
+footer{border-top:1px solid var(--line);padding:7px 16px;color:var(--g1);font-size:11px;display:flex;gap:6px 14px;flex-wrap:wrap;align-items:center;flex:0 0 auto;background:rgba(7,10,15,.94);z-index:3}
 footer .right{margin-left:auto;display:flex;gap:12px;align-items:center}
 footer button{background:none;border:1px solid var(--line);color:var(--g2);font:inherit;padding:1px 10px;cursor:pointer}
 footer button:hover,footer button:focus-visible{border-color:var(--g2);color:var(--ink);outline:none}
@@ -74,7 +77,7 @@ footer button:hover,footer button:focus-visible{border-color:var(--g2);color:var
 </head>
 <body>
 <header>
-  <h1><span class="mark">▚</span>re-audit<span class="meta"> · <b id="run-id">—</b></span></h1>
+  <h1><span class="mark"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><polygon points="14,8 11,13.2 5,13.2 2,8 5,2.8 11,2.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><circle cx="8" cy="8" r="1.6" fill="currentColor"/></svg></span>re-audit<span class="meta"> · <b id="run-id">—</b></span></h1>
   <div class="meta" id="target-line"><b id="target">—</b></div>
   <span id="type-badge" class="badge" hidden></span>
   <div class="status-line">
@@ -96,15 +99,15 @@ footer button:hover,footer button:focus-visible{border-color:var(--g2);color:var
     <ul id="f-list"></ul>
   </section>
   <div id="legend" aria-hidden="true">
-    <span class="li"><svg width="16" height="16"><circle cx="8" cy="8" r="5.5" fill="none" stroke="#8e8e8e" stroke-dasharray="2 2.4"/></svg>pending</span>
-    <span class="li"><svg width="16" height="16"><circle cx="8" cy="8" r="5.5" fill="none" stroke="#f4f4f4"/><circle cx="8" cy="8" r="8" fill="none" stroke="#f4f4f4" opacity=".3"/></svg>running</span>
-    <span class="li"><svg width="16" height="16"><circle cx="8" cy="8" r="5.5" fill="#d0d0d0" stroke="#a8a8a8"/></svg>done</span>
-    <span class="li"><svg width="16" height="16"><circle cx="8" cy="8" r="5.5" fill="none" stroke="#f4f4f4" stroke-width="2.4"/><path d="M5.4 5.4 L10.6 10.6 M10.6 5.4 L5.4 10.6" stroke="#f4f4f4" stroke-width="1.4"/></svg>error</span>
-    <span class="li"><svg width="16" height="16"><circle cx="8" cy="8" r="5.5" fill="#1e1e1e" stroke="#6a6a6a" opacity=".55"/></svg>skipped</span>
+    <span class="li"><svg width="16" height="16"><polygon points="13.5,8 10.75,12.76 5.25,12.76 2.5,8 5.25,3.24 10.75,3.24" fill="none" stroke="#6f7f92" stroke-dasharray="2 2.4" stroke-linejoin="round"/></svg>pending</span>
+    <span class="li"><svg width="16" height="16"><polygon points="13.5,8 10.75,12.76 5.25,12.76 2.5,8 5.25,3.24 10.75,3.24" fill="none" stroke="#46e3c7" stroke-linejoin="round"/><polygon points="16,8 12,14.93 4,14.93 0,8 4,1.07 12,1.07" fill="none" stroke="#46e3c7" opacity=".3"/></svg>running</span>
+    <span class="li"><svg width="16" height="16"><polygon points="13.5,8 10.75,12.76 5.25,12.76 2.5,8 5.25,3.24 10.75,3.24" fill="#1b2634" stroke="#9aabbd" stroke-linejoin="round"/></svg>done</span>
+    <span class="li"><svg width="16" height="16"><polygon points="13.5,8 10.75,12.76 5.25,12.76 2.5,8 5.25,3.24 10.75,3.24" fill="none" stroke="#ff5c6c" stroke-width="2.4" stroke-linejoin="round"/><path d="M5.6 5.6 L10.4 10.4 M10.4 5.6 L5.6 10.4" stroke="#ff5c6c" stroke-width="1.4"/></svg>error</span>
+    <span class="li"><svg width="16" height="16"><polygon points="13.5,8 10.75,12.76 5.25,12.76 2.5,8 5.25,3.24 10.75,3.24" fill="#0f151d" stroke="#4a5767" opacity=".55" stroke-linejoin="round"/></svg>skipped</span>
     <span class="gap"></span>
-    <span class="li"><svg width="16" height="16"><circle cx="8" cy="8" r="3.2" fill="#cfcfcf"/></svg>check ok</span>
-    <span class="li"><svg width="16" height="16"><circle cx="8" cy="8" r="4.8" fill="#f4f4f4"/><path d="M6 6 L10 10 M10 6 L6 10" stroke="#0a0a0a" stroke-width="1.3"/></svg>check failed</span>
-    <span class="li"><svg width="16" height="16"><circle cx="8" cy="8" r="3.8" fill="none" stroke="#f4f4f4"/><circle cx="8" cy="8" r="1.3" fill="#f4f4f4"/></svg>worth a look</span>
+    <span class="li chk"><svg width="16" height="16"><rect x="5.2" y="5.2" width="5.6" height="5.6" fill="#c3d0dd"/></svg>check ok</span>
+    <span class="li chk"><svg width="16" height="16"><rect x="3.6" y="3.6" width="8.8" height="8.8" fill="#ff5c6c"/><path d="M6 6 L10 10 M10 6 L6 10" stroke="#070a0f" stroke-width="1.3"/></svg>check failed</span>
+    <span class="li chk"><svg width="16" height="16"><rect x="4.2" y="4.2" width="7.6" height="7.6" fill="none" stroke="#ffb347" stroke-width="1.2"/><rect x="6.8" y="6.8" width="2.4" height="2.4" fill="#ffb347"/></svg>worth a look</span>
   </div>
 </main>
 <footer>
@@ -124,7 +127,8 @@ function num(v) { v = Number(v); return isFinite(v) ? v : 0; }
 function str(v) { return v === null || v === undefined ? "" : String(v); }
 function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
 function ease(x) { x = clamp(x, 0, 1); return 1 - (1 - x) * (1 - x); }
-function ink(a) { return "rgba(244,244,244," + a.toFixed(3) + ")"; }
+function ink(a) { return tint("ink", a); }
+function tint(k, a) { return "rgba(" + RGB[k] + "," + a.toFixed(3) + ")"; }
 function now() { return performance.now() / 1000; }
 var reduced = false;
 try { reduced = !!matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) {}
@@ -145,7 +149,16 @@ function fmtBytes(n) {
 }
 function fit(s, n) { s = str(s); return s.length > n ? s.slice(0, n - 1) + "…" : s; }
 
-var COL = { ink: "#f4f4f4", g1: "#8e8e8e", g2: "#a8a8a8", g3: "#d0d0d0" };
+// Cool blue-black with one signal colour (acc) for activity, amber for "worth a look", red for failures.
+var COL = { ink: "#e8eef5", g1: "#6f7f92", g2: "#9aabbd", g3: "#c3d0dd", bg: "#070a0f", acc: "#46e3c7", warn: "#ffb347", bad: "#ff5c6c" };
+var RGB = { ink: "232,238,245", g2: "154,171,189", acc: "70,227,199", warn: "255,179,71", bad: "255,92,108" };
+// severity -> palette key (CRITICAL/HIGH red, MEDIUM amber, the rest neutral)
+function sevCol(sev) { sev = str(sev).toUpperCase(); return sev === "CRITICAL" || sev === "HIGH" ? "bad" : sev === "MEDIUM" ? "warn" : "g2"; }
+function worstKey() {
+  var k = "g2";
+  disp.arrived.forEach(function (f) { var c = sevCol(f.sev); if (c === "bad") k = "bad"; else if (c === "warn" && k !== "bad") k = "warn"; });
+  return k;
+}
 var FONT = "ui-monospace,Menlo,Consolas,monospace";
 function font(w, px) { return w + " " + px + "px " + FONT; }
 
@@ -159,9 +172,10 @@ var LAY = {
 var EDGES = [["detect", "read"], ["read", "strings"], ["strings", "secrets"], ["secrets", "binary"],
              ["secrets", "apk"], ["binary", "summary"], ["apk", "summary"]];
 var HAS_SATS = { strings: 1, secrets: 1, binary: 1, apk: 1 };
-var GAP = { start: 0.18, skip: 0.05, find: 0.28, run: 0.5 };   // pacing between beats (s)
+// pacing between beats (s). "run" (the final DONE) waits for the last packet to land: keep it a bit above COMET_S.
+var GAP = { start: 0.18, skip: 0.05, find: 0.45, run: 1.8 };
 var KIND_ORDER = { end: 0, skip: 1, start: 2, find: 3, run: 4 };
-var COMET_S = 0.9;
+var COMET_S = 1.6;          // seconds a finding packet takes to fly to the summary node
 
 var mode = "live";        // "live" | "snapshot"
 var state = null;         // newest raw state from the server (or the snapshot)
@@ -292,7 +306,7 @@ function play(b, at) {
 
 function land(c, at) {
   disp.arrived.push(c.f);
-  disp.pulseAt = at; disp.rings.push(at);
+  disp.pulseAt = at; disp.rings.push({ at: at, key: sevCol(c.f && c.f.sev) });
   addFinding(c.f);
   renderMeta();
 }
@@ -394,36 +408,75 @@ var rt = null;
 window.addEventListener("resize", function () { if (rt) clearTimeout(rt); rt = setTimeout(resize, 120); });
 
 // -------------------------------------------------------------- background
-// Low-resolution drifting grey "cloud" + a few twinkling specks, scaled up
-// without smoothing so it reads as chunky pixels.
-var BW = 0, BH = 0, specks = [], CELL = 14;
+// A faint hex dump drifting upward, with a slow "scan band" sweeping down it.
+// Purely decorative: the bytes are generated here, they are not read from the
+// audited file. The dump is cached on an offscreen canvas and only rebuilt when
+// it has scrolled by a whole row, so a frame is one drawImage plus a few rows.
+var ROWH = 14, BCOL = 400, bgTex = null, bgTexBase = -1, bgRows = [], bgNC = 1, bgNR = 1;
+function bgHash(n) { n = Math.imul(n ^ (n >>> 16), 0x45d9f3b); n = Math.imul(n ^ (n >>> 16), 0x45d9f3b); return (n ^ (n >>> 16)) >>> 0; }
+function hexRow(k, c) {
+  var kk = k + c * 4096, h = bgHash(kk * 131 + 17), s = ("00000000" + ((kk * 16) & 0xffffff).toString(16)).slice(-8) + " ";
+  for (var i = 0; i < 16; i++) {
+    h = (Math.imul(h, 1664525) + 1013904223) >>> 0;
+    var b = h >>> 24; if (((h >>> 8) & 3) === 0) b = 0;            // binaries are full of zero bytes
+    s += " " + (b < 16 ? "0" : "") + b.toString(16) + (i === 7 ? " " : "");
+  }
+  return s;
+}
 function bgResize() {
-  BW = Math.max(8, Math.ceil(W / CELL)); BH = Math.max(8, Math.ceil(H / CELL));
-  bgCv.width = BW; bgCv.height = BH;
-  var n = Math.round(BW * BH * 0.0015) + 1, seed = 20240611;
-  function rnd() { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; }
-  specks = [];
-  for (var i = 0; i < n; i++) specks.push({ x: Math.floor(rnd() * BW), y: Math.floor(rnd() * BH), ph: rnd() * TAU, sp: 0.3 + rnd() * 0.5, b: 0.5 + rnd() * 0.5 });
+  bgCv.width = W; bgCv.height = H;
+  bgNC = Math.max(1, Math.ceil(W / BCOL)); bgNR = Math.ceil(H / ROWH) + 2;
+  bgTex = document.createElement("canvas"); bgTex.width = W; bgTex.height = bgNR * ROWH;
+  bgTexBase = -1;
+}
+function bgBuild(base) {
+  var tx = bgTex.getContext("2d"), i, c, row, line;
+  tx.clearRect(0, 0, bgTex.width, bgTex.height);
+  tx.font = "10.5px " + FONT; tx.textBaseline = "top"; tx.fillStyle = ink(0.05);
+  bgRows = [];
+  for (i = 0; i < bgNR; i++) {
+    row = [];
+    for (c = 0; c < bgNC; c++) { line = hexRow(base + i, c); row.push(line); tx.fillText(line, 14 + c * BCOL, i * ROWH); }
+    bgRows.push(row);
+  }
+  bgTexBase = base;
 }
 function drawBg(t) {
-  var img = bgx.createImageData(BW, BH), d = img.data, tt = reduced ? 3 : t, x, y, i, v, br;
-  for (y = 0; y < BH; y++) for (x = 0; x < BW; x++) {
-    v = 0.62 * Math.sin((x * 0.62 - y * 0.36) * 0.30 - tt * 0.35 + 0.35)
-      + 0.30 * Math.sin((x * -0.36 - y * 0.62) * 0.17 + tt * 0.22 + 1.7)
-      + 0.16 * Math.sin((x + y) * 0.09 - tt * 0.12 + 2.6);
-    v = Math.abs(v / 1.08) * 0.7 + 0.3; v = v * v;
-    br = 14 + v * 28; i = (y * BW + x) * 4;
-    d[i] = br; d[i + 1] = br; d[i + 2] = br; d[i + 3] = 255;
+  var tt = reduced ? 3 : t, scroll = tt * 5, base = Math.floor(scroll / ROWH), frac = Math.round(scroll - base * ROWH), i, c;   // whole pixels: crisp text, fewer changed frames
+  if (base !== bgTexBase) bgBuild(base);
+  bgx.clearRect(0, 0, W, H);
+  bgx.drawImage(bgTex, 0, -frac);
+  if (!reduced) {
+    var bandH = 120, ys = ((tt * 0.075) % 1.25) * H - 0.1 * H;       // one sweep every ~17 s
+    bgx.font = "10.5px " + FONT; bgx.textBaseline = "top";
+    for (i = 0; i < bgNR; i++) {
+      var y = i * ROWH - frac, w = 1 - Math.abs(y + ROWH / 2 - ys) / bandH;
+      if (w <= 0) continue;
+      bgx.fillStyle = tint("acc", 0.05 + 0.3 * w * w);
+      for (c = 0; c < bgNC; c++) bgx.fillText(bgRows[i][c], 14 + c * BCOL, y);
+    }
+    if (ys > 0 && ys < H) { bgx.fillStyle = tint("acc", 0.14); bgx.fillRect(0, Math.round(ys), W, 1); }
   }
-  specks.forEach(function (s) {
-    var tw = reduced ? 0.5 : 0.5 + 0.5 * Math.sin(tt * s.sp + s.ph), val = Math.round(24 + tw * tw * tw * s.b * 40);
-    if (val < 34) return;
-    var k = (s.y * BW + s.x) * 4; d[k] = val; d[k + 1] = val; d[k + 2] = val;
-  });
-  bgx.putImageData(img, 0, 0);
+  var vg = bgx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.25, W / 2, H / 2, Math.max(W, H) * 0.75);
+  vg.addColorStop(0, "rgba(7,10,15,0)"); vg.addColorStop(1, "rgba(7,10,15,0.82)");
+  bgx.fillStyle = vg; bgx.fillRect(0, 0, W, H);
 }
 
 // ----------------------------------------------------------------- drawing
+// Stage nodes are hexagons (a nod to hex dumps); per-check satellites are small squares (bytes).
+var HX = [0, 1, 2, 3, 4, 5].map(function (i) { return [Math.cos(i * Math.PI / 3), Math.sin(i * Math.PI / 3)]; });
+function hexPath(x, y, r) {
+  fx.beginPath();
+  for (var i = 0; i < 6; i++) { var px = x + HX[i][0] * r, py = y + HX[i][1] * r; if (i) fx.lineTo(px, py); else fx.moveTo(px, py); }
+  fx.closePath();
+}
+function hexAt(x, y, r, u) {                  // point on the hexagon's outline, u in [0, 6)
+  u = ((u % 6) + 6) % 6;
+  var i = Math.floor(u), f = u - i, a = HX[i], b = HX[(i + 1) % 6];
+  return { x: x + (a[0] + (b[0] - a[0]) * f) * r, y: y + (a[1] + (b[1] - a[1]) * f) * r };
+}
+function sqPath(cx, cy, h) { fx.beginPath(); fx.rect(cx - h, cy - h, h * 2, h * 2); }
+
 function cubic(p0, p1, p2, p3, t) {
   var u = 1 - t;
   return u * u * u * p0 + 3 * u * u * t * p1 + 3 * u * t * t * p2 + t * t * t * p3;
@@ -448,20 +501,20 @@ function drawEdges(L, t) {
     var armed = !off && (A.status === "done" || A.status === "failed");
     fx.beginPath(); fx.moveTo(g.sx, g.sy); fx.bezierCurveTo(g.c1x, g.c1y, g.c2x, g.c2y, g.ex, g.ey);
     fx.setLineDash(off ? [2, 4] : []);
-    fx.strokeStyle = active ? ink(0.6) : through ? ink(0.42) : armed ? ink(0.26) : off ? ink(0.09) : ink(0.14);
+    fx.strokeStyle = active ? tint("acc", 0.65) : through ? ink(0.42) : armed ? ink(0.26) : off ? ink(0.09) : ink(0.14);
     fx.lineWidth = active ? 1.5 : 1.1; fx.stroke(); fx.setLineDash([]);
     if (active && !reduced) {
       for (var k = 0; k < 3; k++) {
         var p = (t * 0.5 + k / 3) % 1;
-        fx.beginPath(); fx.arc(cubic(g.sx, g.c1x, g.c2x, g.ex, p), cubic(g.sy, g.c1y, g.c2y, g.ey, p), 2.1, 0, TAU);
-        fx.fillStyle = ink(0.9); fx.fill();
+        sqPath(cubic(g.sx, g.c1x, g.c2x, g.ex, p), cubic(g.sy, g.c1y, g.c2y, g.ey, p), 2);
+        fx.fillStyle = tint("acc", 0.95); fx.fill();
       }
     }
     var ang = Math.atan2(g.ey - g.c2y, g.ex - g.c2x);
     fx.beginPath(); fx.moveTo(g.ex + Math.cos(ang) * 4, g.ey + Math.sin(ang) * 4);
     fx.lineTo(g.ex - Math.cos(ang - 0.45) * 6, g.ey - Math.sin(ang - 0.45) * 6);
     fx.lineTo(g.ex - Math.cos(ang + 0.45) * 6, g.ey - Math.sin(ang + 0.45) * 6);
-    fx.closePath(); fx.fillStyle = active ? ink(0.85) : off ? ink(0.12) : ink(through ? 0.5 : 0.28); fx.fill();
+    fx.closePath(); fx.fillStyle = active ? tint("acc", 0.85) : off ? ink(0.12) : ink(through ? 0.5 : 0.28); fx.fill();
   });
 }
 
@@ -481,19 +534,19 @@ function drawSats(id, L, t, hotIdx) {
     if (k <= 0) continue;
     var g = satGeom(id, L, t, i, n), c = S.checks[i], st = c.state;
     fx.save();
-    if (k < 1) { fx.beginPath(); fx.arc(g.x, g.y, 3 + (1 - k) * 9, 0, TAU); fx.strokeStyle = ink(0.5 * k); fx.lineWidth = 1; fx.stroke(); }
-    if (hotIdx === i) { fx.beginPath(); fx.arc(g.x, g.y, 9, 0, TAU); fx.strokeStyle = ink(0.55); fx.lineWidth = 1; fx.stroke(); }
+    if (k < 1) { sqPath(g.x, g.y, 3 + (1 - k) * 9); fx.strokeStyle = ink(0.5 * k); fx.lineWidth = 1; fx.stroke(); }
+    if (hotIdx === i) { sqPath(g.x, g.y, 8); fx.strokeStyle = ink(0.55); fx.lineWidth = 1; fx.stroke(); }
     if (st === "bad") {
-      var rb = 4.8 * k; fx.beginPath(); fx.arc(g.x, g.y, rb, 0, TAU); fx.fillStyle = COL.ink; fx.fill();
+      sqPath(g.x, g.y, 4.4 * k); fx.fillStyle = COL.bad; fx.fill();
       fx.beginPath(); fx.moveTo(g.x - 2, g.y - 2); fx.lineTo(g.x + 2, g.y + 2); fx.moveTo(g.x + 2, g.y - 2); fx.lineTo(g.x - 2, g.y + 2);
-      fx.strokeStyle = "#0a0a0a"; fx.lineWidth = 1.3; fx.stroke();
+      fx.strokeStyle = COL.bg; fx.lineWidth = 1.3; fx.stroke();
     } else if (st === "note") {
-      fx.beginPath(); fx.arc(g.x, g.y, 3.8 * k, 0, TAU); fx.fillStyle = "#0e0e0e"; fx.fill(); fx.strokeStyle = COL.ink; fx.lineWidth = 1.2; fx.stroke();
-      fx.beginPath(); fx.arc(g.x, g.y, 1.3 * k, 0, TAU); fx.fillStyle = COL.ink; fx.fill();
+      sqPath(g.x, g.y, 3.6 * k); fx.fillStyle = "#0a0f16"; fx.fill(); fx.strokeStyle = COL.warn; fx.lineWidth = 1.2; fx.stroke();
+      sqPath(g.x, g.y, 1.2 * k); fx.fillStyle = COL.warn; fx.fill();
     } else if (st === "na") {
-      fx.setLineDash([1.6, 1.8]); fx.beginPath(); fx.arc(g.x, g.y, 3 * k, 0, TAU); fx.strokeStyle = ink(0.4); fx.lineWidth = 1; fx.stroke(); fx.setLineDash([]);
+      fx.setLineDash([1.6, 1.8]); sqPath(g.x, g.y, 2.8 * k); fx.strokeStyle = ink(0.4); fx.lineWidth = 1; fx.stroke(); fx.setLineDash([]);
     } else {
-      fx.beginPath(); fx.arc(g.x, g.y, 3.2 * k, 0, TAU); fx.fillStyle = "#cfcfcf"; fx.fill();
+      sqPath(g.x, g.y, 2.8 * k); fx.fillStyle = COL.g3; fx.fill();
     }
     fx.restore();
   }
@@ -501,48 +554,53 @@ function drawSats(id, L, t, hotIdx) {
 
 function drawNode(id, idx, L, t, hover) {
   var S = disp.stages[id], p = L.pos[id], r = nodeR(id, L), x = p.x, y = p.y, s = S.status;
-  fx.save();
+  var edge = id === "summary" && s === "done" ? worstKey() : "g2";    // the summary's outline follows the worst finding
+  fx.save(); fx.lineJoin = "round";
   if (s === "skipped") fx.globalAlpha = 0.38;
   if (s === "running" && !reduced) {
     for (var i = 0; i < 2; i++) {
       var ph = (t * 0.55 + i * 0.5) % 1;
-      fx.beginPath(); fx.arc(x, y, r + 4 + ph * 16, 0, TAU); fx.strokeStyle = ink(0.42 * (1 - ph)); fx.lineWidth = 1.2; fx.stroke();
+      hexPath(x, y, r + 4 + ph * 16); fx.strokeStyle = tint("acc", 0.42 * (1 - ph)); fx.lineWidth = 1.2; fx.stroke();
     }
   }
   var burst = (t - S.endedAt) / 0.55;
   if (!reduced && burst >= 0 && burst < 1 && (s === "done" || s === "failed")) {
-    fx.beginPath(); fx.arc(x, y, r + 2 + burst * 20, 0, TAU); fx.strokeStyle = ink((s === "failed" ? 0.8 : 0.55) * (1 - burst)); fx.lineWidth = s === "failed" ? 2 : 1.4; fx.stroke();
+    hexPath(x, y, r + 2 + burst * 20); fx.strokeStyle = tint(s === "failed" ? "bad" : "acc", (s === "failed" ? 0.8 : 0.5) * (1 - burst));
+    fx.lineWidth = s === "failed" ? 2 : 1.4; fx.stroke();
   }
   var g = fx.createRadialGradient(x - r * 0.3, y - r * 0.35, r * 0.1, x, y, r);
-  if (s === "done") { g.addColorStop(0, "#2c2c2c"); g.addColorStop(1, "#1c1c1c"); }
-  else if (s === "failed") { g.addColorStop(0, "#2a2a2a"); g.addColorStop(1, "#222"); }
-  else { g.addColorStop(0, "#181818"); g.addColorStop(1, "#0f0f0f"); }
-  fx.beginPath(); fx.arc(x, y, r, 0, TAU); fx.fillStyle = g; fx.fill();
-  fx.shadowColor = "rgba(200,200,200," + (s === "running" ? 0.35 : s === "done" ? 0.16 : 0) + ")";
+  if (s === "done") { g.addColorStop(0, "#1f2b3a"); g.addColorStop(1, "#111a25"); }
+  else if (s === "failed") { g.addColorStop(0, "#2c1519"); g.addColorStop(1, "#1d0e12"); }
+  else { g.addColorStop(0, "#111821"); g.addColorStop(1, "#0a0f16"); }
+  hexPath(x, y, r); fx.fillStyle = g; fx.fill();
+  fx.shadowColor = s === "running" ? tint("acc", 0.4) : s === "done" ? ink(0.12) : "rgba(0,0,0,0)";
   fx.shadowBlur = s === "running" ? 18 : 10;
   if (s === "pending") { fx.setLineDash([3, 3.4]); fx.lineWidth = 1.2; fx.strokeStyle = COL.g1; fx.stroke(); fx.setLineDash([]); }
-  else if (s === "running") { fx.lineWidth = 1.8; fx.strokeStyle = COL.ink; fx.stroke(); }
-  else if (s === "done") { fx.lineWidth = 1.4; fx.strokeStyle = COL.g2; fx.stroke(); }
-  else if (s === "failed") { fx.lineWidth = 2.6; fx.strokeStyle = COL.ink; fx.stroke(); }
+  else if (s === "running") { fx.lineWidth = 1.8; fx.strokeStyle = COL.acc; fx.stroke(); }
+  else if (s === "done") { fx.lineWidth = 1.4; fx.strokeStyle = COL[edge]; fx.stroke(); }
+  else if (s === "failed") { fx.lineWidth = 2.6; fx.strokeStyle = COL.bad; fx.stroke(); }
   else { fx.lineWidth = 1.2; fx.strokeStyle = COL.g1; fx.stroke(); }
   fx.shadowBlur = 0;
-  if (s === "running" && !reduced) {
-    var a0 = t * 2.6; fx.beginPath(); fx.arc(x, y, r, a0, a0 + Math.PI * 0.55); fx.lineWidth = 2.8; fx.strokeStyle = COL.ink; fx.stroke();
+  if (s === "running" && !reduced) {                // a bright segment travelling around the outline
+    var u0 = t * 1.6, q, k;
+    fx.beginPath();
+    for (k = 0; k <= 16; k++) { q = hexAt(x, y, r, u0 + k / 16 * 1.5); if (k) fx.lineTo(q.x, q.y); else fx.moveTo(q.x, q.y); }
+    fx.lineWidth = 2.8; fx.strokeStyle = COL.acc; fx.stroke();
   }
   fx.textAlign = "center"; fx.textBaseline = "middle";
   if (id === "summary") {
     fx.font = font(600, Math.round(r * 0.68)); fx.fillStyle = COL.ink; fx.fillText(String(disp.arrived.length), x, y + 1);
   } else if (s === "failed") {
     var xx = r * 0.42; fx.beginPath(); fx.moveTo(x - xx, y - xx); fx.lineTo(x + xx, y + xx); fx.moveTo(x + xx, y - xx); fx.lineTo(x - xx, y + xx);
-    fx.lineWidth = 2.2; fx.strokeStyle = COL.ink; fx.stroke();
+    fx.lineWidth = 2.2; fx.strokeStyle = COL.bad; fx.stroke();
   } else {
-    fx.font = font(400, 11); fx.fillStyle = s === "running" ? COL.ink : s === "done" ? COL.g3 : COL.g1; fx.fillText(("0" + (idx + 1)).slice(-2), x, y + 1);
+    fx.font = font(400, 11); fx.fillStyle = s === "running" ? COL.acc : s === "done" ? COL.g3 : COL.g1; fx.fillText(("0" + (idx + 1)).slice(-2), x, y + 1);
   }
-  if (s === "done") {
-    var tr = Math.max(4.5, r * 0.3), bx = x + r * 0.7, by = y - r * 0.7;
-    fx.beginPath(); fx.arc(bx, by, tr, 0, TAU); fx.fillStyle = "#0a0a0a"; fx.fill(); fx.strokeStyle = COL.g3; fx.lineWidth = 1; fx.stroke();
+  if (s === "done") {                               // check mark sitting on the top-right corner of the hexagon
+    var tr = Math.max(4.5, r * 0.3), bx = x + r * 0.5, by = y - r * 0.866;
+    fx.beginPath(); fx.arc(bx, by, tr, 0, TAU); fx.fillStyle = COL.bg; fx.fill(); fx.strokeStyle = COL.acc; fx.lineWidth = 1; fx.stroke();
     fx.beginPath(); fx.moveTo(bx - tr * 0.45, by); fx.lineTo(bx - tr * 0.1, by + tr * 0.38); fx.lineTo(bx + tr * 0.5, by - tr * 0.4);
-    fx.strokeStyle = COL.ink; fx.lineWidth = 1.4; fx.stroke();
+    fx.strokeStyle = COL.acc; fx.lineWidth = 1.4; fx.stroke();
   }
   fx.restore();
 
@@ -564,8 +622,8 @@ function drawLabel(id, L, S, x, y, r) {
   fx.font = font(600, L.tall ? 11.5 : 12); fx.fillStyle = dim ? COL.g1 : COL.ink; fx.fillText(id, lx, ly);
   var l2 = s === "skipped" ? "skipped" : s === "failed" ? S.error || "error" : id === "summary" ? sevLine() : S.note;
   var l3 = s === "running" ? "running…" : s === "pending" ? "waiting" : S.ms != null && s !== "skipped" ? fmtMs(S.ms) : "";
-  fx.font = font(400, L.tall ? 10.5 : 11); fx.fillStyle = dim ? ink(0.4) : COL.g2; if (l2) fx.fillText(fit(l2, maxCh), lx, ly + 14);
-  fx.font = font(400, L.tall ? 10 : 10.5); fx.fillStyle = s === "pending" ? ink(0.34) : COL.g1; if (l3) fx.fillText(l3, lx, ly + 28);
+  fx.font = font(400, L.tall ? 10.5 : 11); fx.fillStyle = dim ? ink(0.4) : s === "failed" ? COL.bad : COL.g2; if (l2) fx.fillText(fit(l2, maxCh), lx, ly + 14);
+  fx.font = font(400, L.tall ? 10 : 10.5); fx.fillStyle = s === "running" ? COL.acc : s === "pending" ? ink(0.34) : COL.g1; if (l3) fx.fillText(l3, lx, ly + 28);
 }
 function sevLine() {
   var c = {}, parts = [];
@@ -581,26 +639,25 @@ function drawComets(L, t) {
     var c = disp.comets[i], from = L.pos[c.from] || L.pos.secrets, p = (t - c.at) / COMET_S;
     if (p >= 1) { disp.comets.splice(i, 1); land(c, t); continue; }
     if (p < 0) continue;
-    var dx = to.x - from.x, dy = to.y - from.y, d = Math.hypot(dx, dy) || 1, side = c.n % 2 ? 1 : -1;
+    var dx = to.x - from.x, dy = to.y - from.y, d = Math.hypot(dx, dy) || 1, side = c.n % 2 ? 1 : -1, key = sevCol(c.f && c.f.sev);
     var cx = (from.x + to.x) / 2 - dy / d * d * 0.22 * side, cy = (from.y + to.y) / 2 + dx / d * d * 0.22 * side;
-    var e = Math.pow(p, 1.5), prev = null;
+    var e = Math.pow(p, 1.5);
     function at(q) { var u = 1 - q; return { x: u * u * from.x + 2 * u * q * cx + q * q * to.x, y: u * u * from.y + 2 * u * q * cy + q * q * to.y }; }
-    fx.lineCap = "round";
-    for (var s = 10; s >= 0; s--) {
-      var pt = at(Math.max(0, e - (s / 10) * 0.25)), f = 1 - s / 10;
-      if (prev) { fx.strokeStyle = ink(0.6 * f * f); fx.lineWidth = 0.6 + 2.6 * f; fx.beginPath(); fx.moveTo(prev.x, prev.y); fx.lineTo(pt.x, pt.y); fx.stroke(); }
-      prev = pt;
+    // a finding travels as a small packet (a square) with a trail of fading squares, tinted by severity
+    for (var s = 7; s >= 1; s--) {
+      var pt = at(Math.max(0, e - s * 0.032)), f = 1 - s / 8;
+      sqPath(pt.x, pt.y, 0.8 + 2.4 * f); fx.fillStyle = tint(key, 0.6 * f); fx.fill();
     }
-    fx.lineCap = "butt";
     var hp = at(e), rg = fx.createRadialGradient(hp.x, hp.y, 0, hp.x, hp.y, 14);
-    rg.addColorStop(0, ink(0.3)); rg.addColorStop(1, ink(0)); fx.fillStyle = rg; fx.fillRect(hp.x - 14, hp.y - 14, 28, 28);
-    fx.beginPath(); fx.arc(hp.x, hp.y, 3.6, 0, TAU); fx.fillStyle = COL.ink; fx.fill();
+    rg.addColorStop(0, tint(key, 0.3)); rg.addColorStop(1, tint(key, 0)); fx.fillStyle = rg; fx.fillRect(hp.x - 14, hp.y - 14, 28, 28);
+    sqPath(hp.x, hp.y, 3.8); fx.fillStyle = COL[key === "g2" ? "ink" : key]; fx.fill();
   }
   var rp = L.pos.summary, rr = nodeR("summary", L);
+  fx.lineJoin = "round";
   for (var j = disp.rings.length - 1; j >= 0; j--) {
-    var q = (t - disp.rings[j]) / 0.6;
+    var ring = disp.rings[j], q = (t - ring.at) / 0.6;
     if (q >= 1) { disp.rings.splice(j, 1); continue; }
-    fx.beginPath(); fx.arc(rp.x, rp.y, rr + q * 24, 0, TAU); fx.strokeStyle = ink(0.7 * (1 - q)); fx.lineWidth = 1.5; fx.stroke();
+    hexPath(rp.x, rp.y, rr + q * 24); fx.strokeStyle = tint(ring.key, 0.7 * (1 - q)); fx.lineWidth = 1.5; fx.stroke();
   }
 }
 
@@ -635,7 +692,7 @@ function hit(mx, my) {
   });
   return best;
 }
-function glyph(s) { return s === "bad" ? "✕" : s === "note" ? "◎" : s === "na" ? "◌" : "●"; }
+function glyph(s) { return s === "bad" ? "✕" : s === "note" ? "▣" : s === "na" ? "□" : "■"; }
 function row(parent, k, v, cls) {
   var d = document.createElement("div"), i = document.createElement("i"), s = document.createElement("span");
   d.className = "tt-row" + (cls ? " " + cls : ""); i.textContent = k; s.textContent = v; d.appendChild(i); d.appendChild(s); parent.appendChild(d);
@@ -653,7 +710,7 @@ function showTip(h, mx, my) {
   S.checks.forEach(function (c, i) { row(tip, glyph(c.state) + " " + c.label, c.value, c.state === "bad" ? "bad" : ""); });
   tip.hidden = false;
   var tw = tip.offsetWidth || 220, th = tip.offsetHeight || 80, x = mx + 16, y = my + 14;
-  if (x + tw > W - 8) x = mx - tw - 14;
+  if (x + tw > W - 8 || mx > W * 0.6) { var lx = mx - tw - 14; if (lx >= 6 || x + tw > W - 8) x = lx; }   // open toward the middle of the stage
   if (y + th > H - 8) y = my - th - 12;
   tip.style.left = Math.max(6, x) + "px"; tip.style.top = Math.max(6, y) + "px";
 }
@@ -672,7 +729,7 @@ function frame(ts) {
   var t = now(), dt = lastTs ? Math.min(0.1, (ts - lastTs) / 1000) : 0; lastTs = ts;
   stepPresenter(t);
   bgAcc += dt;
-  if (lastBg < 0 || bgAcc > 0.055) { bgAcc = 0; drawBg(t); lastBg = t; }
+  if (lastBg < 0 || bgAcc > 0.09) { bgAcc = 0; drawBg(t); lastBg = t; }
   drawFg(t);
   if (t - lastMeta > 0.1) { lastMeta = t; if (state) $("elapsed").textContent = elapsedText(); }
 }
