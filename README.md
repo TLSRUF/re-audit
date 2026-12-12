@@ -198,7 +198,7 @@ The server's instructions tell the connected agent to confirm the target is in-s
 re-audit scan ./app.apk --fail-on high --out report.json
 ```
 
-Exit status: `0` done (or no `--fail-on`), `1` error, `2` bad usage (click's own code), `3` a finding met the threshold. `--fail-on` takes `critical`, `high`, `medium`, `low` or `info` and trips on that severity and anything above it. If an analyzer failed (the report has a `*_error` section) and no finding met the threshold, the gate exits `1` instead of passing -- a scan that couldn't look is not a clean scan. Today's checks emit `HIGH` and `MEDIUM`.
+Exit status: `0` done (or no `--fail-on`), `1` error, `2` bad usage (click's own code), `3` a finding met the threshold. `--fail-on` takes `critical`, `high`, `medium`, `low` or `info` and trips on that severity and anything above it. If an analyzer failed (the report has a `*_error` section) and no finding met the threshold, the gate exits `1` instead of passing -- a scan that couldn't look is not a clean scan. Today's checks emit `CRITICAL` (only the APK `debuggable` check), `HIGH`, `MEDIUM` and `INFO`; nothing emits `LOW` yet.
 
 The JSON report carries the findings twice: `summary_findings` (the `"HIGH: ..."` strings, unchanged) and `findings` (`{stage, severity, message}`, for scripts).
 

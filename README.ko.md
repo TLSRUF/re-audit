@@ -198,7 +198,7 @@ re-audit scan ./my_app.apk
 re-audit scan ./app.apk --fail-on high --out report.json
 ```
 
-종료 코드: `0` 완료(또는 `--fail-on` 없음), `1` 오류, `2` 잘못된 사용(click 자체 코드), `3` 임계값 이상의 finding 발견. `--fail-on`은 `critical`, `high`, `medium`, `low`, `info` 중 하나를 받고, 그 심각도와 그 위 심각도에서 걸립니다. 분석기가 실패했고(리포트에 `*_error` 섹션이 있음) 임계값에 해당하는 finding이 없으면 통과시키지 않고 `1`로 끝납니다 -- 들여다보지 못한 스캔은 깨끗한 스캔이 아니기 때문입니다. 현재 점검이 내보내는 심각도는 `HIGH`와 `MEDIUM`입니다.
+종료 코드: `0` 완료(또는 `--fail-on` 없음), `1` 오류, `2` 잘못된 사용(click 자체 코드), `3` 임계값 이상의 finding 발견. `--fail-on`은 `critical`, `high`, `medium`, `low`, `info` 중 하나를 받고, 그 심각도와 그 위 심각도에서 걸립니다. 분석기가 실패했고(리포트에 `*_error` 섹션이 있음) 임계값에 해당하는 finding이 없으면 통과시키지 않고 `1`로 끝납니다 -- 들여다보지 못한 스캔은 깨끗한 스캔이 아니기 때문입니다. 현재 점검이 내보내는 심각도는 `CRITICAL`(APK `debuggable` 점검만), `HIGH`, `MEDIUM`, `INFO`이고, `LOW`를 내보내는 점검은 아직 없습니다.
 
 JSON 리포트에는 finding이 두 번 들어 있습니다. `summary_findings`(`"HIGH: ..."` 문자열, 기존 그대로)와 스크립트용 `findings`(`{stage, severity, message}`)입니다.
 
