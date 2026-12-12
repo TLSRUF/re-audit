@@ -186,11 +186,21 @@ re-audit scan ./my_app.apk
 | | 언제 | 핵심 |
 |---|---|---|
 | **A. 빠른 트리아지** | 모르는 파일 | `re-audit scan <file>` |
-| **B. CI 게이트 / 보관** | 파이프라인 | `--json`, `--out report.json` |
+| **B. CI 게이트 / 보관** | 파이프라인 | `--fail-on high`, `--json`, `--out report.json` |
 | **C. 사람과 공유** | 리뷰, 인수인계 | `--html report.html` |
 | **D. 실행 과정 보기** | 데모, 느린 단계 확인 | `--dash`, 또는 오프라인 재생 파일 `--dash-snapshot run.html` |
 | **E. 점검 하나만** | 좁은 질문 | `strings` / `secrets` / `binary` / `apk` |
 | **F. 에이전트가 직접 조작** | Claude Code 등 MCP 클라이언트 | `re-audit-mcp` + `full_audit` |
+
+**CI 게이트**
+
+```bash
+re-audit scan ./app.apk --fail-on high --out report.json
+```
+
+종료 코드: `0` 완료(또는 `--fail-on` 없음), `1` 오류, `2` 잘못된 사용(click 자체 코드), `3` 임계값 이상의 finding 발견. `--fail-on`은 `critical`, `high`, `medium`, `low`, `info` 중 하나를 받고, 그 심각도와 그 위 심각도에서 걸립니다. 분석기가 실패했고(리포트에 `*_error` 섹션이 있음) 임계값에 해당하는 finding이 없으면 통과시키지 않고 `1`로 끝납니다 -- 들여다보지 못한 스캔은 깨끗한 스캔이 아니기 때문입니다. 현재 점검이 내보내는 심각도는 `CRITICAL`(APK `debuggable` 점검만), `HIGH`, `MEDIUM`, `INFO`이고, `LOW`를 내보내는 점검은 아직 없습니다.
+
+JSON 리포트에는 finding이 두 번 들어 있습니다. `summary_findings`(`"HIGH: ..."` 문자열, 기존 그대로)와 스크립트용 `findings`(`{stage, severity, message}`)입니다.
 
 **구성**
 
@@ -202,6 +212,7 @@ re-audit scan ./my_app.apk
 | [`re_audit/analyzers/`](re_audit/analyzers/) | `strings_scan`, `secrets`, `binary`(LIEF), `apk`(androguard) |
 | [`re_audit/detect.py`](re_audit/detect.py) | 매직 바이트로 파일 형식 식별 |
 | [`re_audit/limits.py`](re_audit/limits.py) | 신뢰할 수 없는 입력을 위한 파일 크기 상한과 wall-clock 타임아웃 |
+| [`re_audit/severity.py`](re_audit/severity.py) | finding 심각도를 해석하는 단일 파서. 리포트, 대시보드, `--fail-on` 게이트가 함께 씀 |
 | [`re_audit/html_report.py`](re_audit/html_report.py) | 자기완결 HTML 리포트 |
 | [`re_audit/dash/`](re_audit/dash/) | 선택 기능인 라이브 대시보드: `state.py`, `server.py`, `dash.html`(단일 파일, 외부 자산 없음) |
 | [`tests/`](tests/) | 실제 아티팩트와 가짜 픽스처를 대상으로 한 테스트 |

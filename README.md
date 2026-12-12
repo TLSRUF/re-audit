@@ -186,11 +186,21 @@ The server's instructions tell the connected agent to confirm the target is in-s
 | | When | Key |
 |---|---|---|
 | **A. Quick triage** | an unknown file | `re-audit scan <file>` |
-| **B. CI gate / archive** | pipelines | `--json`, `--out report.json` |
+| **B. CI gate / archive** | pipelines | `--fail-on high`, `--json`, `--out report.json` |
 | **C. Share with people** | review, hand-off | `--html report.html` |
 | **D. Watch it run** | demos, debugging a slow stage | `--dash`, or `--dash-snapshot run.html` for a file that replays offline |
 | **E. One check only** | focused question | `strings` / `secrets` / `binary` / `apk` |
 | **F. Let an agent drive** | Claude Code and other MCP clients | `re-audit-mcp` + `full_audit` |
+
+**CI gate**
+
+```bash
+re-audit scan ./app.apk --fail-on high --out report.json
+```
+
+Exit status: `0` done (or no `--fail-on`), `1` error, `2` bad usage (click's own code), `3` a finding met the threshold. `--fail-on` takes `critical`, `high`, `medium`, `low` or `info` and trips on that severity and anything above it. If an analyzer failed (the report has a `*_error` section) and no finding met the threshold, the gate exits `1` instead of passing -- a scan that couldn't look is not a clean scan. Today's checks emit `CRITICAL` (only the APK `debuggable` check), `HIGH`, `MEDIUM` and `INFO`; nothing emits `LOW` yet.
+
+The JSON report carries the findings twice: `summary_findings` (the `"HIGH: ..."` strings, unchanged) and `findings` (`{stage, severity, message}`, for scripts).
 
 **Layout**
 
@@ -202,6 +212,7 @@ The server's instructions tell the connected agent to confirm the target is in-s
 | [`re_audit/analyzers/`](re_audit/analyzers/) | `strings_scan`, `secrets`, `binary` (LIEF), `apk` (androguard) |
 | [`re_audit/detect.py`](re_audit/detect.py) | file-type sniffing by magic bytes |
 | [`re_audit/limits.py`](re_audit/limits.py) | file-size cap and wall-clock timeout for untrusted input |
+| [`re_audit/severity.py`](re_audit/severity.py) | the one parser for finding severities, shared by the report, the dashboard and the `--fail-on` gate |
 | [`re_audit/html_report.py`](re_audit/html_report.py) | self-contained HTML report |
 | [`re_audit/dash/`](re_audit/dash/) | the optional live dashboard: `state.py`, `server.py`, `dash.html` (single file, no external assets) |
 | [`tests/`](tests/) | tests against real artifacts and synthetic fixtures |

@@ -13,6 +13,7 @@ from .analyzers import secrets as secrets_analyzer
 from .analyzers import strings_scan
 from .detect import detect_type
 from .limits import read_file_bounded, run_with_timeout
+from .severity import message_of, severity_of
 
 SCOPE_DISCLAIMER = (
     "This report is for static analysis of files you own or are explicitly "
@@ -103,10 +104,17 @@ def audit_file(path: str, max_strings_sample: int = 40, on_event: EventCallback 
         "detected_type": file_type,
         "sections": {},
         "summary_findings": [],
+        "findings": [],
     }
 
-    def add_finding(stage: str, text: str) -> None:
+    def record(stage: str, text: str) -> None:
+        # `summary_findings` keeps the historical "SEV: message" strings;
+        # `findings` is the same list, structured, for machines (CLI gate, SARIF).
         report["summary_findings"].append(text)
+        report["findings"].append({"stage": stage, "severity": severity_of(text), "message": message_of(text)})
+
+    def add_finding(stage: str, text: str) -> None:
+        record(stage, text)
         progress.emit(stage, "finding", text=text)
 
     # Strings + secret scanning applies to every file type. Extract once
@@ -157,7 +165,7 @@ def audit_file(path: str, max_strings_sample: int = 40, on_event: EventCallback 
             f"HIGH: {len(secret_findings)} potential hardcoded secret(s) detected (see sections.secrets).",
         )
     if strings_note:
-        report["summary_findings"].append(strings_note)
+        record("strings", strings_note)
 
     if runs_binary:
         try:
