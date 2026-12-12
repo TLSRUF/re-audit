@@ -105,8 +105,8 @@ The `binary` and `apk` branches are alternatives -- the one that doesn't apply t
 |---|---|
 | **Strings** | URLs, IPs, filesystem paths, references to risky functions (`strcpy`, `system`, `eval(`, `pickle.loads`, etc.) |
 | **Secrets** | AWS/Google/Slack/GitHub key formats, PEM private key blocks, JWTs, generic password/API-key assignments, DB connection strings, plus high-entropy token detection for anything the regexes miss |
-| **Binaries** ([LIEF](https://lief.re/)) | NX/DEP, PIE/ASLR, RELRO (ELF), stack canary, Control Flow Guard / SafeSEH (PE), Authenticode signature, and a curated list of memory-unsafe imports |
-| **APKs** ([androguard](https://github.com/androguard/androguard)) | `debuggable`, `allowBackup`, `usesCleartextTraffic`, dangerous permissions, and exported activities/services/receivers/providers without `exported="false"` |
+| **Binaries** ([LIEF](https://lief.re/)) | NX/DEP, PIE/ASLR, RELRO (ELF), stack canary, Control Flow Guard / SafeSEH / high-entropy ASLR (PE), Authenticode signature, empty or relative `RPATH`/`RUNPATH` entries (ELF), and a curated list of memory-unsafe imports |
+| **APKs** ([androguard](https://github.com/androguard/androguard)) | `debuggable`, `allowBackup`, `usesCleartextTraffic`, dangerous permissions, exported activities/services/receivers/providers without `exported="false"`, signing scheme (v1-only), and a `targetSdkVersion` below 28 |
 
 ## 03 · Why trust it
 
@@ -175,8 +175,8 @@ re-audit scan ./my_app.apk
 | `detect_file_type` | Identify ELF / PE / Mach-O / APK / JAR by magic bytes |
 | `scan_strings` | Extract + classify strings (URLs, IPs, paths, risky API names) |
 | `scan_secrets` | Hardcoded credential/token/key pattern + high-entropy scan (redacted) |
-| `scan_binary_mitigations` | NX, PIE/ASLR, RELRO, stack canary, CFG, risky imports |
-| `scan_apk` | Debuggable/backup/cleartext flags, dangerous permissions, exported components |
+| `scan_binary_mitigations` | NX, PIE/ASLR, RELRO, stack canary, CFG, high-entropy ASLR, RPATH/RUNPATH, risky imports |
+| `scan_apk` | Debuggable/backup/cleartext flags, dangerous permissions, exported components, signing schemes, targetSdk |
 | `full_audit` | Runs all of the above and merges into one report (`dashboard=true` also returns a `dashboard_url`) |
 
 The server's instructions tell the connected agent to confirm the target is in-scope before scanning and to present findings as unverified candidates -- but that's a prompt-level nudge, not an enforcement mechanism. The scope decision is still yours.

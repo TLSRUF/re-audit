@@ -109,3 +109,57 @@ def build_elf_no_relro() -> bytes:
 
     phdrs = phdr(PT_LOAD, 6, 0, total_size) + phdr(PT_DYNAMIC, 6, dyn_off, dyn_size)
     return ehdr + phdrs + dyn_bytes
+
+
+DT_STRTAB = 5
+DT_STRSZ = 10
+DT_RPATH = 15
+DT_RUNPATH = 29
+
+
+def build_elf_with_search_path(*, rpath: str | None = None, runpath: str | None = None) -> bytes:
+    """A dynamic PIE ELF64 whose DT_RPATH and/or DT_RUNPATH hold the given strings.
+
+    The strings live in a real string table (DT_STRTAB/DT_STRSZ), so LIEF reads
+    them back exactly as it would from a toolchain-built binary.
+    """
+    ehdr_size = 64
+    phdr_size = 56
+    n_phdr = 2  # LOAD, DYNAMIC
+    phoff = ehdr_size
+    dyn_off = phoff + n_phdr * phdr_size
+    vaddr_base = 0x1000
+
+    # String table: index 0 is the empty string, then one NUL-terminated string per entry.
+    strtab = b"\x00"
+    offsets: dict[int, int] = {}
+    for tag, value in ((DT_RPATH, rpath), (DT_RUNPATH, runpath)):
+        if value is not None:
+            offsets[tag] = len(strtab)
+            strtab += value.encode() + b"\x00"
+
+    n_entries = 2 + len(offsets) + 1  # STRTAB, STRSZ, the path entries, NULL
+    dyn_size = n_entries * 16
+    strtab_off = dyn_off + dyn_size
+    total_size = strtab_off + len(strtab)
+
+    entries = [(DT_STRTAB, vaddr_base + strtab_off), (DT_STRSZ, len(strtab))]
+    entries += [(tag, off) for tag, off in offsets.items()]
+    entries.append((DT_NULL, 0))
+    dyn_bytes = b"".join(struct.pack("<qQ", tag, val) for tag, val in entries)
+
+    e_ident = b"\x7fELF" + bytes([2, 1, 1, 0]) + b"\x00" * 8
+    ehdr = struct.pack(
+        "<16sHHIQQQIHHHHHH",
+        e_ident, 3, 62, 1, 0, phoff, 0, 0, ehdr_size, phdr_size, n_phdr, 0, 0, 0,
+    )
+
+    def phdr(p_type, p_flags, offset, size):
+        return struct.pack(
+            "<IIQQQQQQ",
+            p_type, p_flags, offset, vaddr_base + offset, vaddr_base + offset,
+            size, size, 0x1000,
+        )
+
+    phdrs = phdr(PT_LOAD, 6, 0, total_size) + phdr(PT_DYNAMIC, 6, dyn_off, dyn_size)
+    return ehdr + phdrs + dyn_bytes + strtab

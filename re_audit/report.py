@@ -190,6 +190,21 @@ def audit_file(path: str, max_strings_sample: int = 40, on_event: EventCallback 
                 add_finding("binary", "binary/no-relro", "MEDIUM: no RELRO -- GOT is writable, aiding GOT-overwrite exploits.")
             if m.stack_canary is False:
                 add_finding("binary", "binary/no-stack-canary", "MEDIUM: no stack canary detected.")
+            if m.unsafe_search_paths:
+                shown = ", ".join(repr(p[:60]) for p in m.unsafe_search_paths[:5])
+                more = len(m.unsafe_search_paths) - 5
+                add_finding(
+                    "binary",
+                    "binary/insecure-rpath",
+                    f"MEDIUM: RPATH/RUNPATH has empty or relative entries ({shown}{f', +{more} more' if more > 0 else ''})"
+                    " -- shared libraries may be loaded from an attacker-controlled working directory.",
+                )
+            if m.high_entropy_aslr is False:
+                add_finding(
+                    "binary",
+                    "binary/no-high-entropy-aslr",
+                    "LOW: 64-bit PE has ASLR but not high-entropy ASLR (HIGH_ENTROPY_VA) -- the randomized base is easier to guess.",
+                )
             if bin_report.risky_imports:
                 add_finding(
                     "binary",
