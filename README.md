@@ -186,7 +186,7 @@ The server's instructions tell the connected agent to confirm the target is in-s
 | | When | Key |
 |---|---|---|
 | **A. Quick triage** | an unknown file | `re-audit scan <file>` |
-| **B. CI gate / archive** | pipelines | `--fail-on high`, `--json`, `--out report.json` |
+| **B. CI gate / archive** | pipelines | `--fail-on high`, `--json`, `--out report.json`, `--sarif scan.sarif` |
 | **C. Share with people** | review, hand-off | `--html report.html` |
 | **D. Watch it run** | demos, debugging a slow stage | `--dash`, or `--dash-snapshot run.html` for a file that replays offline |
 | **E. One check only** | focused question | `strings` / `secrets` / `binary` / `apk` |
@@ -200,7 +200,9 @@ re-audit scan ./app.apk --fail-on high --out report.json
 
 Exit status: `0` done (or no `--fail-on`), `1` error, `2` bad usage (click's own code), `3` a finding met the threshold. `--fail-on` takes `critical`, `high`, `medium`, `low` or `info` and trips on that severity and anything above it. If an analyzer failed (the report has a `*_error` section) and no finding met the threshold, the gate exits `1` instead of passing -- a scan that couldn't look is not a clean scan. Today's checks emit `CRITICAL` (only the APK `debuggable` check), `HIGH`, `MEDIUM` and `INFO`; nothing emits `LOW` yet.
 
-The JSON report carries the findings twice: `summary_findings` (the `"HIGH: ..."` strings, unchanged) and `findings` (`{stage, severity, message}`, for scripts).
+The JSON report carries the findings twice: `summary_findings` (the `"HIGH: ..."` strings, unchanged) and `findings` (`{stage, rule, severity, message}`, for scripts). `rule` is a stable id for the check that fired (`binary/no-pie`, `apk/exported-provider`, ... -- see [`re_audit/rules.py`](re_audit/rules.py)); the wording of `message` may change, the id will not.
+
+`--sarif scan.sarif` writes the same findings as SARIF 2.1.0 for tools that ingest it. Each result carries its `ruleId`, a level (`CRITICAL`/`HIGH` → error, `MEDIUM` → warning, the rest → note) and the scanned file as its only location -- no line numbers, because the findings are about the file as a whole. A crashed analyzer is recorded as an unsuccessful invocation rather than as "zero results". The structure is checked by the test suite; it has not been run against a specific code-scanning service yet.
 
 **Layout**
 
@@ -212,6 +214,7 @@ The JSON report carries the findings twice: `summary_findings` (the `"HIGH: ..."
 | [`re_audit/analyzers/`](re_audit/analyzers/) | `strings_scan`, `secrets`, `binary` (LIEF), `apk` (androguard) |
 | [`re_audit/detect.py`](re_audit/detect.py) | file-type sniffing by magic bytes |
 | [`re_audit/limits.py`](re_audit/limits.py) | file-size cap and wall-clock timeout for untrusted input |
+| [`re_audit/rules.py`](re_audit/rules.py), [`re_audit/sarif.py`](re_audit/sarif.py) | stable rule ids for findings, and the SARIF 2.1.0 renderer built on them |
 | [`re_audit/severity.py`](re_audit/severity.py) | the one parser for finding severities, shared by the report, the dashboard and the `--fail-on` gate |
 | [`re_audit/html_report.py`](re_audit/html_report.py) | self-contained HTML report |
 | [`re_audit/dash/`](re_audit/dash/) | the optional live dashboard: `state.py`, `server.py`, `dash.html` (single file, no external assets) |
