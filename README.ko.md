@@ -108,6 +108,8 @@ re-audit apk ./my_app.apk                       # APK manifest 감사만
 | **바이너리** ([LIEF](https://lief.re/) 사용) | NX/DEP, PIE/ASLR, RELRO(ELF), 스택 카나리, Control Flow Guard / SafeSEH / high-entropy ASLR(PE), Authenticode 서명, 비어 있거나 상대 경로인 `RPATH`/`RUNPATH` 항목(ELF), 그리고 메모리 안전하지 않은 import 목록 |
 | **APK** ([androguard](https://github.com/androguard/androguard) 사용) | `debuggable`, `allowBackup`, `usesCleartextTraffic`, 위험 권한, `exported="false"`가 없는 exported activity/service/receiver/provider, 서명 방식(v1 단독), 28 미만의 `targetSdkVersion` |
 
+시크릿 스캐너는 Stripe 라이브 키, GitHub fine-grained 토큰, SendGrid 키, npm 토큰, Anthropic 키도 알아봅니다. 매치된 값은 평문으로 출력하지 않습니다. `match`는 앞뒤 네 글자만 남기고, 주변 `context`도 마찬가지이며 바로 옆에 있는 다른 시크릿까지 가립니다. `strings` 섹션은 의도적으로 다릅니다. 파일의 문자열을 있는 그대로 나열하므로, 시크릿이 곧 문자열이면 거기에는 원문으로 나타납니다. `strings`가 들어 있는 리포트는 파일 자체처럼 다루세요.
+
 ## 03 · 왜 믿을 수 있는가
 
 <img src="assets/ch03.jpg" alt="통과한 검사 83개와 건너뛴 1개" width="100%">
