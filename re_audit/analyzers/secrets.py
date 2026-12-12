@@ -7,6 +7,7 @@ not confirm a secret is real or exploitable.
 """
 from __future__ import annotations
 
+import bisect
 import math
 import re
 from dataclasses import dataclass, field
@@ -58,23 +59,72 @@ def _redact(match: str) -> str:
     return match[:4] + "..." + match[-4:]
 
 
+def _redact_span(text: str, start: int, end: int) -> str:
+    """`_redact(text[start:end])` without copying the span (a match can be huge)."""
+    n = end - start
+    if n <= 8:
+        return "*" * n
+    return text[start:start + 4] + "..." + text[end - 4:end]
+
+
+def _merge_spans(spans: list[tuple[int, int]]) -> list[tuple[int, int]]:
+    """Union of overlapping or touching spans, sorted by start."""
+    merged: list[list[int]] = []
+    for start, end in sorted(spans):
+        if merged and start <= merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], end)
+        else:
+            merged.append([start, end])
+    return [(a, b) for a, b in merged]
+
+
+def _masked_context(text: str, regions: list[tuple[int, int]], starts: list[int], lo: int, hi: int) -> str:
+    """`text[lo:hi]` with every secret region that touches the window replaced
+    by its redaction. The window around one finding routinely contains the
+    next secret (or the rest of this one), so masking only the finding's own
+    match would still print those in clear."""
+    parts: list[str] = []
+    pos = lo
+    i = max(bisect.bisect_right(starts, lo) - 1, 0)  # a region may begin before the window
+    while i < len(regions) and regions[i][0] < hi:
+        r_start, r_end = regions[i]
+        i += 1
+        if r_end <= lo:
+            continue
+        if r_start > pos:
+            parts.append(text[pos:r_start])
+        parts.append(_redact_span(text, r_start, r_end))
+        pos = max(pos, r_end)
+        if pos >= hi:
+            break
+    if pos < hi:
+        parts.append(text[pos:hi])
+    return "".join(parts).replace("\n", " ")
+
+
 def scan_text(text: str, context_window: int = 24) -> list[SecretFinding]:
     """Scan a text blob for secret-like patterns. Returns redacted findings."""
-    findings: list[SecretFinding] = []
+    hits: list[tuple[int, int, str]] = []
     for label, pattern in SECRET_PATTERNS:
         for m in pattern.finditer(text):
-            start = max(0, m.start() - context_window)
-            end = min(len(text), m.end() + context_window)
-            context = text[start:end]
-            findings.append(
-                SecretFinding(
-                    label=label,
-                    match=_redact(m.group(0)),
-                    context=context.replace("\n", " "),
-                    offset=m.start(),
-                    entropy=round(_shannon_entropy(m.group(0)), 2),
-                )
+            hits.append((m.start(), m.end(), label))
+
+    # Contexts are built only after every match is known, so that none of them
+    # can print another finding's secret.
+    regions = _merge_spans([(s, e) for s, e, _ in hits])
+    starts = [r[0] for r in regions]
+    findings: list[SecretFinding] = []
+    for s, e, label in hits:
+        lo, hi = max(0, s - context_window), min(len(text), e + context_window)
+        findings.append(
+            SecretFinding(
+                label=label,
+                match=_redact_span(text, s, e),
+                context=_masked_context(text, regions, starts, lo, hi),
+                offset=s,
+                entropy=round(_shannon_entropy(text[s:e]), 2),
             )
+        )
     return findings
 
 
@@ -122,7 +172,7 @@ def scan_high_entropy_tokens(text: str, min_len: int = 24, threshold: float = 4.
     cuts out the dominant false-positive source: long API/function names
     extracted from binaries (e.g. "WaitForSingleObjectEx").
     """
-    findings: list[SecretFinding] = []
+    hits: list[tuple[int, int, float]] = []
     for m in re.finditer(r"[A-Za-z0-9+/_=\-]{%d,}" % min_len, text):
         token = m.group(0)
         if not _HAS_DIGIT.search(token):
@@ -131,15 +181,21 @@ def scan_high_entropy_tokens(text: str, min_len: int = 24, threshold: float = 4.
             continue
         ent = _shannon_entropy(token)
         if ent >= threshold:
-            start = max(0, m.start() - 16)
-            end = min(len(text), m.end() + 16)
-            findings.append(
-                SecretFinding(
-                    label="High-entropy token (possible secret)",
-                    match=_redact(token),
-                    context=text[start:end].replace("\n", " "),
-                    offset=m.start(),
-                    entropy=round(ent, 2),
-                )
+            hits.append((m.start(), m.end(), ent))
+
+    # As in scan_text: mask every flagged token in every window, not just the
+    # finding's own, or a neighbouring token is printed in clear.
+    regions = _merge_spans([(s, e) for s, e, _ in hits])
+    starts = [r[0] for r in regions]
+    findings: list[SecretFinding] = []
+    for s, e, ent in hits:
+        findings.append(
+            SecretFinding(
+                label="High-entropy token (possible secret)",
+                match=_redact_span(text, s, e),
+                context=_masked_context(text, regions, starts, max(0, s - 16), min(len(text), e + 16)),
+                offset=s,
+                entropy=round(ent, 2),
             )
+        )
     return findings
