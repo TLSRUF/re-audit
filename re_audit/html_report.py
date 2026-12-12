@@ -8,14 +8,9 @@ import html
 from datetime import datetime, timezone
 from typing import Any
 
-_SEVERITY_ORDER = ["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"]
+from .severity import SEVERITIES, severity_of as _severity_of
 
-
-def _severity_of(finding: str) -> str:
-    for sev in _SEVERITY_ORDER:
-        if finding.upper().startswith(sev):
-            return sev
-    return "INFO"
+_SEVERITY_ORDER = list(SEVERITIES)
 
 
 def _esc(value: Any) -> str:

@@ -19,8 +19,8 @@ import unicodedata
 from typing import Any
 
 from ..report import STAGES, audit_file
+from ..severity import SEVERITIES, severity_of
 
-SEVERITIES = ("CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO")
 MAX_FINDINGS = 200
 
 _LABELS = {
@@ -45,11 +45,6 @@ def clean(value: Any, limit: int = 160) -> str:
     text = "".join(ch for ch in text if unicodedata.category(ch)[0] != "C")
     text = " ".join(text.split())
     return text if len(text) <= limit else text[: limit - 1] + "…"
-
-
-def severity_of(finding: str) -> str:
-    head = finding.split(":", 1)[0].strip().upper()
-    return head if head in SEVERITIES else "INFO"
 
 
 def _int(value: Any) -> int:
