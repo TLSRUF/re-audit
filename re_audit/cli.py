@@ -16,10 +16,16 @@ from rich.table import Table
 
 from . import report as report_mod
 from .limits import read_file_bounded
+from .severity import SEVERITIES, at_least
 
 console = Console()
 # Dashboard status goes to stderr so `scan --json` keeps a clean stdout.
 err_console = Console(stderr=True)
+
+# Exit codes of `scan`. 2 is taken by click itself (usage errors), so a tripped
+# --fail-on gate uses 3 and scripts can tell the two apart.
+EXIT_ERROR = 1
+EXIT_GATE = 3
 
 
 def _hold_open() -> None:
@@ -49,11 +55,22 @@ def main() -> None:
     "--dash-snapshot", type=click.Path(),
     help="Write a self-contained, replayable dashboard HTML file (no server needed).",
 )
+@click.option(
+    "--fail-on", "fail_on",
+    type=click.Choice([s.lower() for s in SEVERITIES], case_sensitive=False),
+    help="Exit with status 3 if any finding is at or above this severity. "
+         "Exits 1 instead if an analyzer failed, since the gate cannot vouch for a partial scan.",
+)
 def scan(
     path: str, as_json: bool, out: str | None, html_out: str | None,
-    dash: bool, dash_snapshot: str | None,
+    dash: bool, dash_snapshot: str | None, fail_on: str | None,
 ) -> None:
-    """Run the full static audit against PATH (ELF/PE/Mach-O binary or APK)."""
+    """Run the full static audit against PATH (ELF/PE/Mach-O binary or APK).
+
+    \b
+    Exit status: 0 done (or no --fail-on), 1 error, 2 bad usage,
+    3 a finding met the --fail-on threshold.
+    """
     server = run = None
     if dash or dash_snapshot:
         from . import dash as dash_pkg
@@ -70,7 +87,7 @@ def scan(
     except Exception as exc:
         console.print(f"[bold red]Error:[/] {exc}")
         _finish_dash(server)
-        sys.exit(1)
+        sys.exit(EXIT_ERROR)
 
     try:
         if dash_snapshot:
@@ -82,6 +99,32 @@ def scan(
         _report_scan(data, as_json, out, html_out)
     finally:
         _finish_dash(server)
+
+    if fail_on:
+        code = _gate(data, fail_on)
+        if code:
+            sys.exit(code)
+
+
+def _gate(data: dict, fail_on: str) -> int:
+    """Exit status for `--fail-on`. Notes go to stderr so `--json` stays clean."""
+    hits = [f for f in data.get("findings", []) if at_least(f["severity"], fail_on)]
+    if hits:
+        worst = min((f["severity"] for f in hits), key=SEVERITIES.index)
+        err_console.print(
+            f"[bold red]Gate failed:[/] {len(hits)} finding(s) at or above {fail_on.upper()} "
+            f"(worst: {worst})."
+        )
+        return EXIT_GATE
+    # No finding is not "clean" if an analyzer died before it could look.
+    failed = sorted(k for k in data.get("sections", {}) if k.endswith("_error"))
+    if failed:
+        err_console.print(
+            f"[bold red]Gate cannot pass:[/] analysis incomplete ({', '.join(failed)}); "
+            "see the report for the error."
+        )
+        return EXIT_ERROR
+    return 0
 
 
 def _finish_dash(server) -> None:
