@@ -8,10 +8,10 @@ human review, like everything else re-audit reports.
 from __future__ import annotations
 
 import json
-from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Any
 
+from . import __version__
 from .rules import RULES
 
 SARIF_VERSION = "2.1.0"
@@ -22,13 +22,6 @@ _LEVEL = {"CRITICAL": "error", "HIGH": "error", "MEDIUM": "warning", "LOW": "not
 # GitHub code scanning ranks alerts by this 0-10 score (>=9 critical, 7-8.9 high,
 # 4-6.9 medium, <4 low). INFO gets none: it is not a vulnerability signal.
 _SECURITY_SEVERITY = {"CRITICAL": "9.5", "HIGH": "8.0", "MEDIUM": "5.0", "LOW": "3.0"}
-
-
-def _tool_version() -> str:
-    try:
-        return version("re-audit")
-    except PackageNotFoundError:
-        return "0+unknown"
 
 
 def _artifact_uri(path: str) -> str:
@@ -87,7 +80,7 @@ def render(report: dict) -> dict:
                 "tool": {
                     "driver": {
                         "name": "re-audit",
-                        "version": _tool_version(),
+                        "version": __version__,
                         "informationUri": INFORMATION_URI,
                         "fullDescription": {"text": report.get("scope_disclaimer", "")},
                         "rules": rules,
