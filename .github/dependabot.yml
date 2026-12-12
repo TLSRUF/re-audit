@@ -1,0 +1,12 @@
+version: 2
+updates:
+  # Keeps the pinned actions in .github/workflows current.
+  #
+  # The pip ecosystem is deliberately not enabled: the dependency ranges in
+  # pyproject.toml are intentional (for example `mcp>=1.0,<2` is held back until
+  # mcp_server.py is migrated), and Dependabot would raise the floors or widen that cap.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 3

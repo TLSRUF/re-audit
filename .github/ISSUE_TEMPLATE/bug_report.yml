@@ -1,0 +1,51 @@
+name: Bug report
+description: Something crashed, hung, or reported a wrong result
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Only attach files you own or are allowed to share. **Do not upload malware or
+        third-party binaries.** A description of the file (format, size, how it was
+        built) is usually enough. For a security problem, use the security policy
+        instead of this form.
+  - type: input
+    id: version
+    attributes:
+      label: re-audit version
+      description: Output of `re-audit --version`
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Python and OS
+      placeholder: Python 3.12, Windows 11
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What kind of problem?
+      options:
+        - Crash or traceback
+        - Hang or very slow
+        - False positive (flagged something that is fine)
+        - False negative (missed something)
+        - Dashboard / HTML report
+        - MCP server
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: Include the command you ran and the output or traceback.
+    validations:
+      required: true
+  - type: textarea
+    id: input
+    attributes:
+      label: About the input file
+      description: Format (ELF, PE, Mach-O, APK), rough size, and how it was produced.

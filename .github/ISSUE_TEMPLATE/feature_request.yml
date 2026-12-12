@@ -1,0 +1,26 @@
+name: Feature request
+description: A new check, output format, or CLI option
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        re-audit stays static, offline and dependency-light (no Ghidra/Java, no
+        network, never runs the target). Requests that need those are out of scope.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like re-audit to do?
+      description: For a new check, name the file format and the indicator it looks at.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you tried
