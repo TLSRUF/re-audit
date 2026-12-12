@@ -98,6 +98,8 @@ class ApkReport:
     is_signed: bool
     signature_names: list[str]
     findings: list[str] = field(default_factory=list)
+    # Same length and order as `findings`: the rule id (re_audit.rules) of each one.
+    finding_rules: list[str] = field(default_factory=list)
 
 
 def analyze(path: str) -> ApkReport:
@@ -144,22 +146,28 @@ def analyze(path: str) -> ApkReport:
         sig_names = []
 
     findings: list[str] = []
+    finding_rules: list[str] = []
+
+    def flag(rule: str, text: str) -> None:
+        findings.append(text)
+        finding_rules.append(rule)
+
     if debuggable:
-        findings.append("CRITICAL: android:debuggable=true in a release build allows attaching a debugger / JDWP exploitation.")
+        flag("apk/debuggable", "CRITICAL: android:debuggable=true in a release build allows attaching a debugger / JDWP exploitation.")
     if allow_backup:
-        findings.append("MEDIUM: android:allowBackup not disabled -- app data can be extracted via 'adb backup' on debug-enabled devices.")
+        flag("apk/allow-backup", "MEDIUM: android:allowBackup not disabled -- app data can be extracted via 'adb backup' on debug-enabled devices.")
     if uses_cleartext:
-        findings.append("MEDIUM: usesCleartextTraffic=true -- app may send data over unencrypted HTTP.")
+        flag("apk/cleartext-traffic", "MEDIUM: usesCleartextTraffic=true -- app may send data over unencrypted HTTP.")
     if exported_providers:
-        findings.append(f"HIGH: {len(exported_providers)} exported ContentProvider(s) -- check for SQL injection / path traversal via exposed URIs.")
+        flag("apk/exported-provider", f"HIGH: {len(exported_providers)} exported ContentProvider(s) -- check for SQL injection / path traversal via exposed URIs.")
     if exported_services:
-        findings.append(f"MEDIUM: {len(exported_services)} exported Service(s) -- check for unauthenticated IPC.")
+        flag("apk/exported-service", f"MEDIUM: {len(exported_services)} exported Service(s) -- check for unauthenticated IPC.")
     if exported_receivers:
-        findings.append(f"MEDIUM: {len(exported_receivers)} exported BroadcastReceiver(s) -- check for spoofable broadcasts.")
+        flag("apk/exported-receiver", f"MEDIUM: {len(exported_receivers)} exported BroadcastReceiver(s) -- check for spoofable broadcasts.")
     if not is_signed:
-        findings.append("HIGH: APK does not appear to be signed.")
+        flag("apk/unsigned", "HIGH: APK does not appear to be signed.")
     if dangerous:
-        findings.append(f"INFO: requests {len(dangerous)} sensitive permission(s): {', '.join(dangerous)}")
+        flag("apk/sensitive-permissions", f"INFO: requests {len(dangerous)} sensitive permission(s): {', '.join(dangerous)}")
 
     return ApkReport(
         package=apk.get_package(),
@@ -178,4 +186,5 @@ def analyze(path: str) -> ApkReport:
         is_signed=is_signed,
         signature_names=sig_names,
         findings=findings,
+        finding_rules=finding_rules,
     )

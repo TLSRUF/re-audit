@@ -107,14 +107,16 @@ def audit_file(path: str, max_strings_sample: int = 40, on_event: EventCallback 
         "findings": [],
     }
 
-    def record(stage: str, text: str) -> None:
+    def record(stage: str, rule: str, text: str) -> None:
         # `summary_findings` keeps the historical "SEV: message" strings;
         # `findings` is the same list, structured, for machines (CLI gate, SARIF).
         report["summary_findings"].append(text)
-        report["findings"].append({"stage": stage, "severity": severity_of(text), "message": message_of(text)})
+        report["findings"].append(
+            {"stage": stage, "rule": rule, "severity": severity_of(text), "message": message_of(text)}
+        )
 
-    def add_finding(stage: str, text: str) -> None:
-        record(stage, text)
+    def add_finding(stage: str, rule: str, text: str) -> None:
+        record(stage, rule, text)
         progress.emit(stage, "finding", text=text)
 
     # Strings + secret scanning applies to every file type. Extract once
@@ -162,10 +164,11 @@ def audit_file(path: str, max_strings_sample: int = 40, on_event: EventCallback 
     if secret_findings:
         add_finding(
             "secrets",
+            "secrets/hardcoded-secret",
             f"HIGH: {len(secret_findings)} potential hardcoded secret(s) detected (see sections.secrets).",
         )
     if strings_note:
-        record("strings", strings_note)
+        record("strings", "strings/risky-symbols", strings_note)
 
     if runs_binary:
         try:
@@ -180,16 +183,17 @@ def audit_file(path: str, max_strings_sample: int = 40, on_event: EventCallback 
             report["sections"]["binary"] = _asdict(bin_report)
             m = bin_report.mitigations
             if m.nx is False:
-                add_finding("binary", "HIGH: NX/DEP disabled -- stack/heap pages are executable.")
+                add_finding("binary", "binary/nx-disabled", "HIGH: NX/DEP disabled -- stack/heap pages are executable.")
             if m.pie_or_aslr is False:
-                add_finding("binary", "MEDIUM: no PIE/ASLR base randomization -- easier memory-corruption exploitation.")
+                add_finding("binary", "binary/no-pie", "MEDIUM: no PIE/ASLR base randomization -- easier memory-corruption exploitation.")
             if m.relro == "none":
-                add_finding("binary", "MEDIUM: no RELRO -- GOT is writable, aiding GOT-overwrite exploits.")
+                add_finding("binary", "binary/no-relro", "MEDIUM: no RELRO -- GOT is writable, aiding GOT-overwrite exploits.")
             if m.stack_canary is False:
-                add_finding("binary", "MEDIUM: no stack canary detected.")
+                add_finding("binary", "binary/no-stack-canary", "MEDIUM: no stack canary detected.")
             if bin_report.risky_imports:
                 add_finding(
                     "binary",
+                    "binary/risky-imports",
                     f"MEDIUM: imports known memory-unsafe functions: {', '.join(bin_report.risky_imports)}",
                 )
         except Exception as exc:
@@ -213,8 +217,8 @@ def audit_file(path: str, max_strings_sample: int = 40, on_event: EventCallback 
                     exported_providers=len(apk_report.exported_providers),
                 )
             report["sections"]["apk"] = _asdict(apk_report)
-            for finding in apk_report.findings:
-                add_finding("apk", finding)
+            for rule, finding in zip(apk_report.finding_rules, apk_report.findings):
+                add_finding("apk", rule, finding)
         except Exception as exc:
             report["sections"]["apk_error"] = str(exc)
 
