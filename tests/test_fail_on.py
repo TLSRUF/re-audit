@@ -120,6 +120,6 @@ def test_unknown_threshold_is_a_usage_error(monkeypatch, tmp_path):
 
 
 def test_real_scan_with_gate_above_anything_produced_exits_zero():
-    # Nothing the analyzers emit today is CRITICAL, so this must pass on any build.
+    # CRITICAL comes only from the APK `debuggable` check, so a PE scan must pass on any build.
     result = _runner().invoke(main, ["scan", NOTEPAD, "--fail-on", "critical"])
     assert result.exit_code == 0
