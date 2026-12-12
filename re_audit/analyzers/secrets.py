@@ -31,6 +31,15 @@ SECRET_PATTERNS: list[tuple[str, re.Pattern]] = [
     # See tests/test_secrets.py's ReDoS regression test.
     ("Hardcoded DB connection string", re.compile(r"(?i)(mysql|postgres|postgresql|mongodb)://[^\s'\":]+:[^\s'\"@]+@[^\s'\"]+")),
     ("Slack Webhook", re.compile(r"https://hooks\.slack\.com/services/[A-Za-z0-9/]+")),
+    # Provider-prefixed tokens. Each is a distinctive literal prefix plus ONE
+    # bounded character class, so there is nothing to backtrack over (see the
+    # ReDoS notes above). The lookbehind rejects a prefix glued to a longer word
+    # ("task_live_..." contains "sk_live_") while still allowing "KEY_sk_live_...".
+    ("Stripe Live Key", re.compile(r"(?<![A-Za-z0-9])[rs]k_live_[0-9a-zA-Z]{24,99}")),
+    ("GitHub Fine-grained Token", re.compile(r"github_pat_[A-Za-z0-9_]{60,255}")),
+    ("SendGrid API Key", re.compile(r"(?<![A-Za-z0-9])SG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}")),
+    ("npm Access Token", re.compile(r"(?<![A-Za-z0-9])npm_[A-Za-z0-9]{36}")),
+    ("Anthropic API Key", re.compile(r"sk-ant-[a-z0-9]{2,10}-[A-Za-z0-9_-]{60,255}")),
 ]
 
 

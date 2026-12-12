@@ -108,6 +108,8 @@ The `binary` and `apk` branches are alternatives -- the one that doesn't apply t
 | **Binaries** ([LIEF](https://lief.re/)) | NX/DEP, PIE/ASLR, RELRO (ELF), stack canary, Control Flow Guard / SafeSEH (PE), Authenticode signature, and a curated list of memory-unsafe imports |
 | **APKs** ([androguard](https://github.com/androguard/androguard)) | `debuggable`, `allowBackup`, `usesCleartextTraffic`, dangerous permissions, and exported activities/services/receivers/providers without `exported="false"` |
 
+The secret scanner also knows Stripe live keys, GitHub fine-grained tokens, SendGrid keys, npm tokens and Anthropic keys. It never prints a matched value in clear: `match` keeps only the first and last four characters, and so does the surrounding `context` -- including any other secret that sits next to it. The `strings` section is different on purpose: it lists the file's strings as found, so a secret that is also a string appears there verbatim. Treat a report that includes `strings` like the file itself.
+
 ## 03 · Why trust it
 
 <img src="assets/ch03.jpg" alt="83 passing checks and one skipped" width="100%">
