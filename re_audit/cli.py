@@ -14,6 +14,7 @@ import click
 from rich.console import Console
 from rich.table import Table
 
+from . import __version__
 from . import report as report_mod
 from .limits import read_file_bounded
 
@@ -32,6 +33,7 @@ def _hold_open() -> None:
 
 
 @click.group()
+@click.version_option(__version__, "--version", prog_name="re-audit")
 def main() -> None:
     """re-audit: static RE-assisted vulnerability triage for files you're authorized to test."""
 
