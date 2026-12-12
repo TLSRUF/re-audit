@@ -105,8 +105,8 @@ re-audit apk ./my_app.apk                       # APK manifest 감사만
 |---|---|
 | **문자열** | URL, IP, 파일시스템 경로, 위험한 함수 참조(`strcpy`, `system`, `eval(`, `pickle.loads` 등) |
 | **시크릿** | AWS/Google/Slack/GitHub 키 형식, PEM 개인키 블록, JWT, 일반적인 패스워드/API 키 할당문, DB 연결 문자열, 그리고 정규식이 놓칠 만한 것들을 위한 고엔트로피 토큰 탐지 |
-| **바이너리** ([LIEF](https://lief.re/) 사용) | NX/DEP, PIE/ASLR, RELRO(ELF), 스택 카나리, Control Flow Guard / SafeSEH(PE), Authenticode 서명, 그리고 메모리 안전하지 않은 import 목록 |
-| **APK** ([androguard](https://github.com/androguard/androguard) 사용) | `debuggable`, `allowBackup`, `usesCleartextTraffic`, 위험 권한, 그리고 `exported="false"`가 없는 exported activity/service/receiver/provider |
+| **바이너리** ([LIEF](https://lief.re/) 사용) | NX/DEP, PIE/ASLR, RELRO(ELF), 스택 카나리, Control Flow Guard / SafeSEH / high-entropy ASLR(PE), Authenticode 서명, 비어 있거나 상대 경로인 `RPATH`/`RUNPATH` 항목(ELF), 그리고 메모리 안전하지 않은 import 목록 |
+| **APK** ([androguard](https://github.com/androguard/androguard) 사용) | `debuggable`, `allowBackup`, `usesCleartextTraffic`, 위험 권한, `exported="false"`가 없는 exported activity/service/receiver/provider, 서명 방식(v1 단독), 28 미만의 `targetSdkVersion` |
 
 ## 03 · 왜 믿을 수 있는가
 
@@ -175,8 +175,8 @@ re-audit scan ./my_app.apk
 | `detect_file_type` | 매직 바이트로 ELF / PE / Mach-O / APK / JAR 식별 |
 | `scan_strings` | 문자열 추출 + 분류 (URL, IP, 경로, 위험한 API 이름) |
 | `scan_secrets` | 하드코딩된 자격증명/토큰/키 패턴 + 고엔트로피 스캔 (redact 처리) |
-| `scan_binary_mitigations` | NX, PIE/ASLR, RELRO, 스택 카나리, CFG, 위험한 import |
-| `scan_apk` | debuggable/backup/cleartext 플래그, 위험 권한, exported 컴포넌트 |
+| `scan_binary_mitigations` | NX, PIE/ASLR, RELRO, 스택 카나리, CFG, high-entropy ASLR, RPATH/RUNPATH, 위험한 import |
+| `scan_apk` | debuggable/backup/cleartext 플래그, 위험 권한, exported 컴포넌트, 서명 방식, targetSdk |
 | `full_audit` | 위 전부 실행해서 하나의 리포트로 합침 (`dashboard=true`면 `dashboard_url`도 반환) |
 
 서버의 instructions는 연결된 에이전트에게 스캔 전에 대상이 범위 안에 있는지 확인하고 결과를 미검증 후보로 제시하라고 지시합니다 -- 다만 이건 프롬프트 수준의 권고일 뿐 강제 장치는 아닙니다. 범위를 정하는 건 여전히 당신의 몫입니다.

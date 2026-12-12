@@ -1,12 +1,14 @@
 """ELF / PE / Mach-O binary security posture analysis via LIEF.
 
 Checks compile-time/link-time exploit mitigations (NX, PIE/ASLR, RELRO,
-stack canary, CFG, SafeSEH, Authenticode signature) and flags imported
+stack canary, CFG, SafeSEH, high-entropy ASLR, Authenticode signature, unsafe
+ELF RPATH/RUNPATH) and flags imported
 functions that are historically associated with memory-corruption bugs.
 This is a static, read-only inspection -- it never executes the target.
 """
 from __future__ import annotations
 
+import itertools
 from dataclasses import dataclass, field
 
 import lief
@@ -33,6 +35,10 @@ class MitigationReport:
     signed: bool | None = None
     cfg: bool | None = None  # Control Flow Guard (PE)
     safe_seh: bool | None = None  # PE
+    high_entropy_aslr: bool | None = None  # PE32+ only; None when n/a (32-bit, or no ASLR at all)
+    # ELF RPATH/RUNPATH entries that are empty or relative (resolved against the
+    # working directory, so a hijackable library search path). $ORIGIN/absolute are fine.
+    unsafe_search_paths: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
 
 
@@ -46,6 +52,26 @@ class BinaryReport:
     imports: list[str]
     exports: list[str]
     sections: list[str]
+
+
+# The search path string comes from the (untrusted) file, so bound the work on it.
+_MAX_SEARCH_PATH_CHARS = 65536
+_MAX_SEARCH_PATH_ENTRIES = 256
+_MAX_DYNAMIC_ENTRIES = 4096
+_ORIGIN_TOKENS = ("$ORIGIN", "${ORIGIN}", "$LIB", "${LIB}", "$PLATFORM", "${PLATFORM}")
+
+
+def _unsafe_search_paths(raw: str) -> list[str]:
+    """Entries of a colon-separated RPATH/RUNPATH that are not absolute and not
+    anchored on $ORIGIN/$LIB/$PLATFORM -- empty, ".", "../x", "lib" and so on."""
+    unsafe = []
+    for entry in raw[:_MAX_SEARCH_PATH_CHARS].split(":")[:_MAX_SEARCH_PATH_ENTRIES]:
+        anchored = entry.startswith("/") or any(
+            entry == tok or entry.startswith(tok + "/") for tok in _ORIGIN_TOKENS
+        )
+        if not anchored:
+            unsafe.append(entry)
+    return unsafe
 
 
 def _analyze_elf(binary: lief.ELF.Binary) -> MitigationReport:
@@ -91,6 +117,20 @@ def _analyze_elf(binary: lief.ELF.Binary) -> MitigationReport:
         report.stack_canary = None
 
     try:
+        for entry in itertools.islice(binary.dynamic_entries, _MAX_DYNAMIC_ENTRIES):
+            if entry.tag == lief.ELF.DynamicEntry.TAG.RPATH:
+                raw = getattr(entry, "rpath", "")
+            elif entry.tag == lief.ELF.DynamicEntry.TAG.RUNPATH:
+                raw = getattr(entry, "runpath", "")
+            else:
+                continue
+            for bad in _unsafe_search_paths(raw):
+                if bad not in report.unsafe_search_paths:
+                    report.unsafe_search_paths.append(bad)
+    except Exception:
+        report.notes.append("could not read RPATH/RUNPATH")
+
+    try:
         report.stripped = binary.header.section_headers_offset == 0 or not any(
             s.name == ".symtab" for s in binary.sections
         )
@@ -108,6 +148,9 @@ def _analyze_pe(binary: lief.PE.Binary) -> MitigationReport:
         report.pie_or_aslr = lief.PE.OptionalHeader.DLL_CHARACTERISTICS.DYNAMIC_BASE in characteristics
         report.cfg = lief.PE.OptionalHeader.DLL_CHARACTERISTICS.GUARD_CF in characteristics
         report.safe_seh = lief.PE.OptionalHeader.DLL_CHARACTERISTICS.NO_SEH not in characteristics
+        # High-entropy ASLR only exists for 64-bit images, and only matters when ASLR is on.
+        if report.pie_or_aslr and binary.optional_header.magic == lief.PE.PE_TYPE.PE32_PLUS:
+            report.high_entropy_aslr = lief.PE.OptionalHeader.DLL_CHARACTERISTICS.HIGH_ENTROPY_VA in characteristics
     except Exception as exc:
         report.notes.append(f"could not read DLL characteristics: {exc}")
 

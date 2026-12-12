@@ -121,7 +121,12 @@ def test_cli_writes_a_sarif_file(tmp_path):
 # --- APK rule ids, via a stand-in for androguard's APK ----------------------
 
 class _FakeAPK:
-    """Every risky setting on at once; `unsigned` and `dangerous` are inputs."""
+    """Every risky setting on at once, and unsigned. (v1-only needs a signature,
+    so it has its own stand-in below.)"""
+
+    signed = False
+    schemes: tuple = ()
+    target_sdk = "21"
 
     def __init__(self, path):
         pass
@@ -139,12 +144,25 @@ class _FakeAPK:
     def get_receivers(self): return ["R"]
     def get_providers(self): return ["P"]
     def get_intent_filters(self, tag, name): return []
-    def is_signed(self): return False
+    def is_signed(self): return self.signed
+    def is_signed_v1(self): return "v1" in self.schemes
+    def is_signed_v2(self): return "v2" in self.schemes
+    def is_signed_v3(self): return "v3" in self.schemes
     def get_signature_names(self): return []
     def get_package(self): return "com.example"
     def get_androidversion_name(self): return "1.0"
     def get_min_sdk_version(self): return "21"
-    def get_target_sdk_version(self): return "34"
+    def get_target_sdk_version(self): return self.target_sdk
+
+
+class _FakeV1OnlyAPK(_FakeAPK):
+    signed = True
+    schemes = ("v1",)
+
+
+def _analyze_with(monkeypatch, fake_cls):
+    monkeypatch.setattr(apk_mod, "APK", fake_cls)
+    return apk_mod.analyze("whatever.apk")
 
 
 def test_apk_findings_and_rule_ids_stay_in_step(monkeypatch):
@@ -153,9 +171,14 @@ def test_apk_findings_and_rule_ids_stay_in_step(monkeypatch):
     monkeypatch.setattr(apk_mod, "_reject_zip_bomb", lambda path: None)
 
     rep = apk_mod.analyze("whatever.apk")
+    v1 = _analyze_with(monkeypatch, _FakeV1OnlyAPK)
 
-    assert len(rep.finding_rules) == len(rep.findings)
-    assert set(rep.finding_rules) == {k for k in RULES if k.startswith("apk/")}
+    for r in (rep, v1):
+        assert len(r.finding_rules) == len(r.findings)
+    # Between them, the two stand-ins fire every APK rule.
+    assert set(rep.finding_rules) | set(v1.finding_rules) == {k for k in RULES if k.startswith("apk/")}
+    assert "apk/v1-signature-only" in v1.finding_rules and "apk/unsigned" not in v1.finding_rules
+    assert "apk/unsigned" in rep.finding_rules and "apk/v1-signature-only" not in rep.finding_rules
     by_rule = dict(zip(rep.finding_rules, rep.findings))
     assert by_rule["apk/debuggable"].startswith("CRITICAL:")
     assert by_rule["apk/exported-provider"].startswith("HIGH:")
@@ -172,6 +195,8 @@ def test_apk_rules_survive_into_the_report_and_sarif(monkeypatch, tmp_path):
 
     data = report_mod.audit_file(str(target))
 
-    assert {f["rule"] for f in data["findings"] if f["stage"] == "apk"} == {k for k in RULES if k.startswith("apk/")}
+    assert {f["rule"] for f in data["findings"] if f["stage"] == "apk"} == {
+        k for k in RULES if k.startswith("apk/") and k != "apk/v1-signature-only"
+    }
     results = sarif.render(data)["runs"][0]["results"]
     assert {r["ruleId"] for r in results if r["properties"]["stage"] == "apk"} >= {"apk/debuggable", "apk/unsigned"}

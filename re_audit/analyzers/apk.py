@@ -64,6 +64,9 @@ except Exception:
     pass
 logging.getLogger("androguard").setLevel(logging.ERROR)
 
+# Android 9 (API 28) is where cleartext HTTP became off by default for new targets.
+OLD_TARGET_SDK = 28
+
 DANGEROUS_PERMISSIONS = {
     "android.permission.READ_SMS",
     "android.permission.SEND_SMS",
@@ -100,6 +103,8 @@ class ApkReport:
     findings: list[str] = field(default_factory=list)
     # Same length and order as `findings`: the rule id (re_audit.rules) of each one.
     finding_rules: list[str] = field(default_factory=list)
+    # Which signature schemes verified, e.g. ["v1", "v2", "v3"]. Empty if unsigned.
+    signature_schemes: list[str] = field(default_factory=list)
 
 
 def analyze(path: str) -> ApkReport:
@@ -145,6 +150,19 @@ def analyze(path: str) -> ApkReport:
         is_signed = False
         sig_names = []
 
+    schemes: list[str] = []
+    for name in ("v1", "v2", "v3"):
+        try:
+            if getattr(apk, f"is_signed_{name}")():
+                schemes.append(name)
+        except Exception:
+            continue
+
+    try:
+        target_sdk = int(apk.get_target_sdk_version())
+    except (TypeError, ValueError):  # absent, or a preview codename
+        target_sdk = None
+
     findings: list[str] = []
     finding_rules: list[str] = []
 
@@ -166,6 +184,18 @@ def analyze(path: str) -> ApkReport:
         flag("apk/exported-receiver", f"MEDIUM: {len(exported_receivers)} exported BroadcastReceiver(s) -- check for spoofable broadcasts.")
     if not is_signed:
         flag("apk/unsigned", "HIGH: APK does not appear to be signed.")
+    elif schemes == ["v1"]:
+        flag(
+            "apk/v1-signature-only",
+            "MEDIUM: APK is signed with the v1 (JAR) scheme only -- the signature does not cover the whole file "
+            "(Janus, CVE-2017-13156, on Android 5.0-8.0); add a v2+ signature.",
+        )
+    if target_sdk is not None and target_sdk < OLD_TARGET_SDK:
+        flag(
+            "apk/old-target-sdk",
+            f"MEDIUM: targetSdkVersion={target_sdk} (< {OLD_TARGET_SDK}) -- cleartext HTTP is allowed by default "
+            "and newer platform hardening does not apply to this app.",
+        )
     if dangerous:
         flag("apk/sensitive-permissions", f"INFO: requests {len(dangerous)} sensitive permission(s): {', '.join(dangerous)}")
 
@@ -187,4 +217,5 @@ def analyze(path: str) -> ApkReport:
         signature_names=sig_names,
         findings=findings,
         finding_rules=finding_rules,
+        signature_schemes=schemes,
     )

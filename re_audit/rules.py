@@ -16,6 +16,8 @@ RULES: dict[str, str] = {
     "binary/no-relro": "No RELRO: the GOT is writable",
     "binary/no-stack-canary": "No stack canary detected",
     "binary/risky-imports": "Binary imports known memory-unsafe functions",
+    "binary/insecure-rpath": "ELF RPATH/RUNPATH has empty or relative entries (library search-path hijack)",
+    "binary/no-high-entropy-aslr": "64-bit PE has ASLR but not high-entropy ASLR",
     "apk/debuggable": "android:debuggable is enabled",
     "apk/allow-backup": "android:allowBackup is not disabled",
     "apk/cleartext-traffic": "usesCleartextTraffic is enabled",
@@ -23,5 +25,7 @@ RULES: dict[str, str] = {
     "apk/exported-service": "Exported Service(s)",
     "apk/exported-receiver": "Exported BroadcastReceiver(s)",
     "apk/unsigned": "APK does not appear to be signed",
+    "apk/v1-signature-only": "APK is signed with the v1 (JAR) scheme only",
+    "apk/old-target-sdk": "APK targets an old Android API level",
     "apk/sensitive-permissions": "APK requests sensitive permissions",
 }
