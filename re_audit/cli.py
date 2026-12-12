@@ -48,6 +48,10 @@ def main() -> None:
 @click.option("--out", type=click.Path(), help="Write the JSON report to this file.")
 @click.option("--html", "html_out", type=click.Path(), help="Write a self-contained HTML report to this file.")
 @click.option(
+    "--sarif", "sarif_out", type=click.Path(),
+    help="Write the findings as a SARIF 2.1.0 file (for code-scanning tools).",
+)
+@click.option(
     "--dash", is_flag=True,
     help="Show the run in a browser dashboard (served on 127.0.0.1 only) and keep it up until Ctrl-C.",
 )
@@ -62,7 +66,7 @@ def main() -> None:
          "Exits 1 instead if an analyzer failed, since the gate cannot vouch for a partial scan.",
 )
 def scan(
-    path: str, as_json: bool, out: str | None, html_out: str | None,
+    path: str, as_json: bool, out: str | None, html_out: str | None, sarif_out: str | None,
     dash: bool, dash_snapshot: str | None, fail_on: str | None,
 ) -> None:
     """Run the full static audit against PATH (ELF/PE/Mach-O binary or APK).
@@ -96,7 +100,7 @@ def scan(
             with open(dash_snapshot, "w", encoding="utf-8") as f:
                 f.write(render_snapshot(run.snapshot()))
             console.print(f"[green]Dashboard snapshot written to {dash_snapshot}[/]")
-        _report_scan(data, as_json, out, html_out)
+        _report_scan(data, as_json, out, html_out, sarif_out)
     finally:
         _finish_dash(server)
 
@@ -135,7 +139,9 @@ def _finish_dash(server) -> None:
     server.stop()
 
 
-def _report_scan(data: dict, as_json: bool, out: str | None, html_out: str | None) -> None:
+def _report_scan(
+    data: dict, as_json: bool, out: str | None, html_out: str | None, sarif_out: str | None = None,
+) -> None:
     if out:
         with open(out, "w", encoding="utf-8") as f:
             f.write(report_mod.to_json(data))
@@ -147,6 +153,13 @@ def _report_scan(data: dict, as_json: bool, out: str | None, html_out: str | Non
         with open(html_out, "w", encoding="utf-8") as f:
             f.write(html_report.render(data))
         console.print(f"[green]HTML report written to {html_out}[/]")
+
+    if sarif_out:
+        from . import sarif
+
+        with open(sarif_out, "w", encoding="utf-8") as f:
+            f.write(sarif.to_json(data))
+        console.print(f"[green]SARIF report written to {sarif_out}[/]")
 
     if as_json:
         print(report_mod.to_json(data))
