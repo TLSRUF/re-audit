@@ -1,0 +1,113 @@
+"""Render an audit report (from report.audit_file) as a SARIF 2.1.0 log.
+
+SARIF is the interchange format that code-scanning tools ingest. Every finding
+here is about the scanned file as a whole, so each result's only location is
+that file (no line or region), and the results are heuristic candidates for
+human review, like everything else re-audit reports.
+"""
+from __future__ import annotations
+
+import json
+from importlib.metadata import PackageNotFoundError, version
+from pathlib import Path
+from typing import Any
+
+from .rules import RULES
+
+SARIF_VERSION = "2.1.0"
+SARIF_SCHEMA = "https://json.schemastore.org/sarif-2.1.0.json"
+INFORMATION_URI = "https://github.com/TLSRUF/re-audit"
+
+_LEVEL = {"CRITICAL": "error", "HIGH": "error", "MEDIUM": "warning", "LOW": "note", "INFO": "note"}
+# GitHub code scanning ranks alerts by this 0-10 score (>=9 critical, 7-8.9 high,
+# 4-6.9 medium, <4 low). INFO gets none: it is not a vulnerability signal.
+_SECURITY_SEVERITY = {"CRITICAL": "9.5", "HIGH": "8.0", "MEDIUM": "5.0", "LOW": "3.0"}
+
+
+def _tool_version() -> str:
+    try:
+        return version("re-audit")
+    except PackageNotFoundError:
+        return "0+unknown"
+
+
+def _artifact_uri(path: str) -> str:
+    """Relative paths stay relative (so a CI checkout can resolve them);
+    absolute ones become file: URIs."""
+    p = Path(path)
+    return p.as_uri() if p.is_absolute() else p.as_posix()
+
+
+def render(report: dict) -> dict:
+    """The SARIF log (a JSON-serializable dict) for one audit report."""
+    uri = _artifact_uri(report["path"])
+    location = {"physicalLocation": {"artifactLocation": {"uri": uri}}}
+
+    rules: list[dict[str, Any]] = []
+    rule_index: dict[str, int] = {}
+    results: list[dict[str, Any]] = []
+
+    for f in report.get("findings", []):
+        rule_id, severity = f["rule"], f["severity"]
+        if rule_id not in rule_index:
+            rule: dict[str, Any] = {
+                "id": rule_id,
+                "shortDescription": {"text": RULES.get(rule_id, rule_id)},
+                "defaultConfiguration": {"level": _LEVEL[severity]},
+                "properties": {"tags": ["security"]},
+            }
+            if severity in _SECURITY_SEVERITY:
+                rule["properties"]["security-severity"] = _SECURITY_SEVERITY[severity]
+            rule_index[rule_id] = len(rules)
+            rules.append(rule)
+        results.append(
+            {
+                "ruleId": rule_id,
+                "ruleIndex": rule_index[rule_id],
+                "level": _LEVEL[severity],
+                "message": {"text": f["message"]},
+                "locations": [location],
+                "properties": {"stage": f["stage"], "severity": severity},
+            }
+        )
+
+    # A stage that crashed means the results above may be incomplete; say so
+    # rather than letting an empty result list read as "clean".
+    errors = sorted(k for k in report.get("sections", {}) if k.endswith("_error"))
+    notifications = [
+        {"level": "error", "message": {"text": f"{k[: -len('_error')]}: {report['sections'][k]}"}}
+        for k in errors
+    ]
+
+    return {
+        "$schema": SARIF_SCHEMA,
+        "version": SARIF_VERSION,
+        "runs": [
+            {
+                "tool": {
+                    "driver": {
+                        "name": "re-audit",
+                        "version": _tool_version(),
+                        "informationUri": INFORMATION_URI,
+                        "fullDescription": {"text": report.get("scope_disclaimer", "")},
+                        "rules": rules,
+                    }
+                },
+                "artifacts": [
+                    {
+                        "location": {"uri": uri},
+                        "length": report.get("size_bytes", 0),
+                        "roles": ["analysisTarget"],
+                    }
+                ],
+                "results": results,
+                "invocations": [
+                    {"executionSuccessful": not errors, "toolExecutionNotifications": notifications}
+                ],
+            }
+        ],
+    }
+
+
+def to_json(report: dict) -> str:
+    return json.dumps(render(report), indent=2, ensure_ascii=False)
