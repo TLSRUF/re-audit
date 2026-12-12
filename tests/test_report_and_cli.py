@@ -53,3 +53,13 @@ def test_cli_scan_human_readable_runs():
     result = runner.invoke(main, ["scan", NOTEPAD])
     assert result.exit_code == 0
     assert "detected type" in result.output
+
+
+def test_cli_version_flag_matches_package_version():
+    import re_audit
+    from re_audit.cli import main
+
+    result = CliRunner().invoke(main, ["--version"])
+    assert result.exit_code == 0
+    assert result.output.strip() == f"re-audit, version {re_audit.__version__}"
+    assert re_audit.__version__ != "0+unknown"  # installed (editable) in dev and CI
