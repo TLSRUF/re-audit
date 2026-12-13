@@ -105,7 +105,7 @@ re-audit apk ./my_app.apk                       # APK manifest 감사만
 |---|---|
 | **문자열** | URL, IP, 파일시스템 경로, 위험한 함수 참조(`strcpy`, `system`, `eval(`, `pickle.loads` 등) |
 | **시크릿** | AWS/Google/Slack/GitHub 키 형식, PEM 개인키 블록, JWT, 일반적인 패스워드/API 키 할당문, DB 연결 문자열, 그리고 정규식이 놓칠 만한 것들을 위한 고엔트로피 토큰 탐지 |
-| **바이너리** ([LIEF](https://lief.re/) 사용) | NX/DEP, PIE/ASLR, RELRO(ELF), 스택 카나리, Control Flow Guard / SafeSEH / high-entropy ASLR(PE), Authenticode 서명, 비어 있거나 상대 경로인 `RPATH`/`RUNPATH` 항목과 텍스트 재배치(ELF), 쓰기와 실행이 동시에 가능한 메모리(ELF 세그먼트, PE 섹션), 그리고 메모리 안전하지 않은 import 목록 |
+| **바이너리** ([LIEF](https://lief.re/) 사용) | NX/DEP, PIE/ASLR, RELRO(ELF), 스택 카나리, Control Flow Guard / SafeSEH(32비트) / high-entropy ASLR(PE), Authenticode 서명(PE, 보고만 함)과 코드 서명(Mach-O), 비어 있거나 상대 경로인 `RPATH`/`RUNPATH` 항목과 텍스트 재배치(ELF), 쓰기와 실행이 동시에 가능한 메모리(ELF 세그먼트, PE 섹션, Mach-O 세그먼트), 그리고 메모리 안전하지 않은 import 목록 |
 | **APK** ([androguard](https://github.com/androguard/androguard) 사용) | `debuggable`, `allowBackup`, `usesCleartextTraffic`, 위험 권한, `exported="false"`가 없는 exported activity/service/receiver/provider, 서명 방식(v1 단독), 28 미만의 `targetSdkVersion` |
 
 시크릿 스캐너는 Stripe 라이브 키, GitHub fine-grained 토큰, SendGrid 키, npm 토큰, Anthropic 키도 알아봅니다. 매치된 값은 평문으로 출력하지 않습니다. `match`는 앞뒤 네 글자만 남기고, 주변 `context`도 마찬가지이며 바로 옆에 있는 다른 시크릿까지 가립니다. `strings` 섹션도 별도의 표기로 가립니다. URL 속 비밀번호(`scheme://user:pw@host`)와 시크릿 패턴에 걸리는 값은 `<redacted: ...>`로 출력되고, 8,192자를 넘는 문자열은 길이만 표시됩니다. `masked`는 이 때문에 영향받은 출력 값의 개수입니다. 가리는 것은 출력되는 값뿐이고 탐지는 여전히 원본 문자열에서 돌아갑니다. 높은 엔트로피 토큰은 휴리스틱이라 여기서는 가리지 않습니다. 리포트도 파일에서 나온 결과물이니 공유할 때 주의하세요.
@@ -129,6 +129,7 @@ re-audit apk ./my_app.apk                       # APK manifest 감사만
 |---|---|
 | finding을 그대로 업체에 신고 | 검증 안 된 후보입니다. 먼저 직접 검증하세요 |
 | Ghidra 수준의 디컴파일을 기대 | 포함돼 있지 않습니다. 깊은 분석은 Ghidra/radare2 MCP 서버와 같이 쓰세요 |
+| 유니버설 바이너리의 Mach-O 결과가 모든 아키텍처를 다룬다고 읽음 | 첫 번째 슬라이스만 분석하며, `mitigations.notes`에 슬라이스가 몇 개였는지 적힙니다. 64비트 fat 헤더는 LIEF가 지원하지 않아 아예 읽지 못합니다 |
 | 대시보드 애니메이션 속도를 스캔 속도로 착각 | 재생 속도만 보기 좋게 조절한 것입니다. 노드의 `ms`가 실측 시간입니다 |
 | MCP 서버가 준 `dashboard_url`을 남에게 공유 | 서버가 돌고 있는 컴퓨터를 가리키므로, 브라우저도 거기 있을 때만 쓸 수 있습니다 |
 | 스캔이 끝나면 `--dash`가 알아서 종료될 거라고 기대 | CLI는 Ctrl-C 전까지 계속 서빙합니다 |
