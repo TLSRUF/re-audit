@@ -105,7 +105,7 @@ The `binary` and `apk` branches are alternatives -- the one that doesn't apply t
 |---|---|
 | **Strings** | URLs, IPs, filesystem paths, references to risky functions (`strcpy`, `system`, `eval(`, `pickle.loads`, etc.) |
 | **Secrets** | AWS/Google/Slack/GitHub key formats, PEM private key blocks, JWTs, generic password/API-key assignments, DB connection strings, plus high-entropy token detection for anything the regexes miss |
-| **Binaries** ([LIEF](https://lief.re/)) | NX/DEP, PIE/ASLR, RELRO (ELF), stack canary, Control Flow Guard / SafeSEH / high-entropy ASLR (PE), Authenticode signature, empty or relative `RPATH`/`RUNPATH` entries and text relocations (ELF), memory mapped both writable and executable (ELF segments, PE sections), and a curated list of memory-unsafe imports |
+| **Binaries** ([LIEF](https://lief.re/)) | NX/DEP, PIE/ASLR, RELRO (ELF), stack canary, Control Flow Guard / SafeSEH (32-bit) / high-entropy ASLR (PE), Authenticode signature (PE, reported only) and code signature (Mach-O), empty or relative `RPATH`/`RUNPATH` entries and text relocations (ELF), memory mapped both writable and executable (ELF segments, PE sections, Mach-O segments), and a curated list of memory-unsafe imports |
 | **APKs** ([androguard](https://github.com/androguard/androguard)) | `debuggable`, `allowBackup`, `usesCleartextTraffic`, dangerous permissions, exported activities/services/receivers/providers without `exported="false"`, signing scheme (v1-only), and a `targetSdkVersion` below 28 |
 
 The secret scanner also knows Stripe live keys, GitHub fine-grained tokens, SendGrid keys, npm tokens and Anthropic keys. It never prints a matched value in clear: `match` keeps only the first and last four characters, and so does the surrounding `context` -- including any other secret that sits next to it. The `strings` section is masked as well, with its own marker: a password inside a URL (`scheme://user:pw@host`) and any value matching one of the secret patterns print as `<redacted: ...>`, and a string over 8,192 characters is replaced by its length. `masked` counts the printed values this touched. Only what is printed is masked -- detection still runs on the raw strings -- and high-entropy tokens are not masked there, because that detection is heuristic. A report is still derived from the file; share it accordingly.
@@ -129,6 +129,7 @@ The secret scanner also knows Stripe live keys, GitHub fine-grained tokens, Send
 |---|---|
 | Reporting a finding to a vendor as-is | They are unverified candidates. Verify manually first |
 | Expecting Ghidra-grade decompilation | Not included. Pair with a Ghidra/radare2 MCP server for deep analysis |
+| Reading a Mach-O result as covering every architecture of a universal binary | Only the first slice is analyzed, and `mitigations.notes` says how many there were. 64-bit fat headers are not read at all (LIEF does not support them) |
 | Reading the dashboard animation speed as scan speed | Playback is paced for viewing. The `ms` on each node is the measured time |
 | Sharing a `dashboard_url` from the MCP server | It points at the machine the server runs on, so it only helps when your browser is there too |
 | Expecting `--dash` to exit when the scan ends | The CLI keeps serving until Ctrl-C |
