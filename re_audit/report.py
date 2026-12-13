@@ -199,6 +199,22 @@ def audit_file(path: str, max_strings_sample: int = 40, on_event: EventCallback 
                     f"MEDIUM: RPATH/RUNPATH has empty or relative entries ({shown}{f', +{more} more' if more > 0 else ''})"
                     " -- shared libraries may be loaded from an attacker-controlled working directory.",
                 )
+            if m.writable_executable:
+                shown = ", ".join(repr(r[:60]) for r in m.writable_executable[:5])
+                more = len(m.writable_executable) - 5
+                add_finding(
+                    "binary",
+                    "binary/writable-executable",
+                    f"MEDIUM: memory mapped both writable and executable ({shown}{f', +{more} more' if more > 0 else ''})"
+                    " -- injected code could run there without a separate mapping, which is what NX/DEP is meant to prevent.",
+                )
+            if m.text_relocations:
+                add_finding(
+                    "binary",
+                    "binary/text-relocations",
+                    "MEDIUM: ELF has text relocations (DT_TEXTREL) -- the loader has to make code pages writable"
+                    " to patch them, which defeats W^X and stops the pages being shared.",
+                )
             if m.high_entropy_aslr is False:
                 add_finding(
                     "binary",

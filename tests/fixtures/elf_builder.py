@@ -163,3 +163,66 @@ def build_elf_with_search_path(*, rpath: str | None = None, runpath: str | None 
 
     phdrs = phdr(PT_LOAD, 6, 0, total_size) + phdr(PT_DYNAMIC, 6, dyn_off, dyn_size)
     return ehdr + phdrs + dyn_bytes + strtab
+
+
+PT_GNU_STACK = 0x6474E551
+DT_TEXTREL = 22
+DT_FLAGS = 30
+DF_TEXTREL = 0x4
+PF_X, PF_W, PF_R = 1, 2, 4
+
+
+def build_elf_with_layout(
+    *,
+    load_flags: tuple[int, ...] = (PF_R | PF_X, PF_R | PF_W),
+    gnu_stack_flags: int | None = None,
+    textrel_tag: bool = False,
+    df_textrel: bool = False,
+) -> bytes:
+    """A dynamic PIE ELF64 with one PT_LOAD per entry of `load_flags` (PF_* bits),
+    an optional PT_GNU_STACK, and optionally DT_TEXTREL and/or DF_TEXTREL.
+
+    The default layout is what a normal toolchain emits: a read+execute text
+    segment and a read+write data segment. Each extra LOAD maps its own 16-byte
+    slice after the first one's, so the segments do not overlap in the file.
+    """
+    ehdr_size = 64
+    phdr_size = 56
+    n_phdr = len(load_flags) + 1 + (1 if gnu_stack_flags is not None else 0)
+    phoff = ehdr_size
+    dyn_off = phoff + n_phdr * phdr_size
+    vaddr_base = 0x1000
+
+    entries = []
+    if textrel_tag:
+        entries.append((DT_TEXTREL, 0))
+    if df_textrel:
+        entries.append((DT_FLAGS, DF_TEXTREL))
+    entries.append((DT_NULL, 0))
+    dyn_bytes = b"".join(struct.pack("<qQ", tag, val) for tag, val in entries)
+    dyn_size = len(dyn_bytes)
+
+    first_size = dyn_off + dyn_size
+    slice_size = 16
+    total_size = first_size + slice_size * (len(load_flags) - 1)
+
+    e_ident = b"\x7fELF" + bytes([2, 1, 1, 0]) + b"\x00" * 8
+    ehdr = struct.pack(
+        "<16sHHIQQQIHHHHHH",
+        e_ident, 3, 62, 1, 0, phoff, 0, 0, ehdr_size, phdr_size, n_phdr, 0, 0, 0,
+    )
+
+    def phdr(p_type, p_flags, offset, size):
+        return struct.pack(
+            "<IIQQQQQQ",
+            p_type, p_flags, offset, vaddr_base + offset, vaddr_base + offset,
+            size, size, 0x1000,
+        )
+
+    phdrs = phdr(PT_LOAD, load_flags[0], 0, first_size)
+    for i, flags in enumerate(load_flags[1:]):
+        phdrs += phdr(PT_LOAD, flags, first_size + i * slice_size, slice_size)
+    phdrs += phdr(PT_DYNAMIC, PF_R | PF_W, dyn_off, dyn_size)
+    if gnu_stack_flags is not None:
+        phdrs += struct.pack("<IIQQQQQQ", PT_GNU_STACK, gnu_stack_flags, 0, 0, 0, 0, 0, 0x10)
+    return ehdr + phdrs + dyn_bytes + b"\x00" * (total_size - first_size)
