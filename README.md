@@ -205,7 +205,7 @@ Exit status: `0` done (or no `--fail-on`), `1` error, `2` bad usage (click's own
 
 The JSON report carries the findings twice: `summary_findings` (the `"HIGH: ..."` strings, unchanged) and `findings` (`{stage, rule, severity, message}`, for scripts). `rule` is a stable id for the check that fired (`binary/no-pie`, `apk/exported-provider`, ... -- see [`re_audit/rules.py`](re_audit/rules.py)); the wording of `message` may change, the id will not.
 
-`--sarif scan.sarif` writes the same findings as SARIF 2.1.0 for tools that ingest it. Each result carries its `ruleId`, a level (`CRITICAL`/`HIGH` → error, `MEDIUM` → warning, the rest → note) and the scanned file as its only location -- no line numbers, because the findings are about the file as a whole. A crashed analyzer is recorded as an unsuccessful invocation rather than as "zero results". The structure is checked by the test suite; it has not been run against a specific code-scanning service yet.
+`--sarif scan.sarif` writes the same findings as SARIF 2.1.0 for tools that ingest it. Each result carries its `ruleId`, a level (`CRITICAL`/`HIGH` → error, `MEDIUM` → warning, the rest → note) and the scanned file as its only location -- no line numbers, because the findings are about the file as a whole. A crashed analyzer is recorded as an unsuccessful invocation rather than as "zero results". The test suite validates the output against the official OASIS SARIF 2.1.0 JSON schema (vendored in `tests/fixtures/`), including awkward file paths; it has not been uploaded to a specific code-scanning service yet.
 
 **Layout**
 
@@ -231,7 +231,7 @@ The JSON report carries the findings twice: `summary_findings` (the `"HIGH: ..."
 
 ```bash
 pip install -e .
-pip install pytest
+pip install pytest jsonschema   # jsonschema: validates the SARIF output against the official schema
 pytest tests/ -v
 ```
 
