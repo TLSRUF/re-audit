@@ -131,10 +131,12 @@ def render(report: dict) -> str:
 
     if "strings" in sections:
         st = sections["strings"]
+        masked = st.get("masked", 0)
+        masked_note = f" &middot; {_esc(masked)} printed value(s) had credentials masked" if masked else ""
         extra_sections.append(
             f"""<section class="card">
             <h2>Strings</h2>
-            <p class="muted">{_esc(st.get('total_strings', 0))} total strings extracted</p>
+            <p class="muted">{_esc(st.get('total_strings', 0))} total strings extracted{masked_note}</p>
             {_list_block('URLs', st.get('urls', []))}
             {_list_block('IP addresses', st.get('ips', []))}
             {_list_block('Risky symbols referenced', st.get('risky_symbols', []))}

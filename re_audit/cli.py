@@ -206,6 +206,8 @@ def strings(path: str) -> None:
             console.print(f"  {ip}")
     if rep.risky_symbols:
         console.print(f"\n[bold red]Risky symbols:[/] {', '.join(rep.risky_symbols)}")
+    if rep.masked:
+        console.print(f"\n[dim]{rep.masked} printed value(s) had credentials masked.[/]")
 
 
 @main.command()
