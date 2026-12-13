@@ -65,7 +65,10 @@ def _finding(rule, severity, stage="binary", message="a finding"):
 # --- the vendored schema ----------------------------------------------------------
 
 def test_the_vendored_schema_is_the_unmodified_official_file():
-    assert hashlib.sha256(SCHEMA_PATH.read_bytes()).hexdigest() == SCHEMA_SHA256
+    # git may check the file out with CRLF line endings (core.autocrlf on Windows);
+    # the published file uses LF, which is what the hash was taken over.
+    content = SCHEMA_PATH.read_bytes().replace(b"\r\n", b"\n")
+    assert hashlib.sha256(content).hexdigest() == SCHEMA_SHA256
 
 
 def test_the_validator_really_rejects_broken_logs(validator):
