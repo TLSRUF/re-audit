@@ -20,7 +20,7 @@ that way.
 ```bash
 git clone https://github.com/TLSRUF/re-audit.git
 cd re-audit
-pip install -e . pytest
+pip install -e . pytest jsonschema
 pytest tests/ -q
 ```
 
