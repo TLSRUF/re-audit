@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 from . import __version__
 from .rules import RULES
@@ -26,9 +27,13 @@ _SECURITY_SEVERITY = {"CRITICAL": "9.5", "HIGH": "8.0", "MEDIUM": "5.0", "LOW": 
 
 def _artifact_uri(path: str) -> str:
     """Relative paths stay relative (so a CI checkout can resolve them);
-    absolute ones become file: URIs."""
+    absolute ones become file: URIs.
+
+    The value is a URI reference, so both are percent-encoded: left as is, the "#"
+    in "out #1.apk" would start a fragment and the "?" in "a?b.apk" a query, and
+    the consumer would look for a different file."""
     p = Path(path)
-    return p.as_uri() if p.is_absolute() else p.as_posix()
+    return p.as_uri() if p.is_absolute() else quote(p.as_posix())
 
 
 def render(report: dict) -> dict:
