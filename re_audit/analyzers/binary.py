@@ -140,6 +140,26 @@ def _analyze_elf(binary: lief.ELF.Binary) -> MitigationReport:
     return report
 
 
+def _pe_stack_cookie(binary: lief.PE.Binary) -> bool | None:
+    """Whether the image carries a /GS stack cookie.
+
+    MSVC links `__security_check_cookie` into the image itself instead of
+    importing it, so an import check finds nothing -- on 500 System32 binaries it
+    matched none. The reliable marker is the load configuration's SecurityCookie
+    field, which holds the address of the cookie and is zero/absent without /GS.
+    An image with no code at all (a resource-only DLL) has nothing to protect, so
+    that is "not applicable" (None) rather than a missing mitigation.
+    """
+    if binary.has_configuration and getattr(binary.load_configuration, "security_cookie", 0):
+        return True
+    if any("__security_check_cookie" in f.name for f in binary.imported_functions):
+        return True
+    has_code = any(
+        lief.PE.Section.CHARACTERISTICS.CNT_CODE in s.characteristics_lists for s in binary.sections
+    )
+    return False if has_code else None
+
+
 def _analyze_pe(binary: lief.PE.Binary) -> MitigationReport:
     report = MitigationReport(format="PE")
     try:
@@ -160,9 +180,9 @@ def _analyze_pe(binary: lief.PE.Binary) -> MitigationReport:
         report.signed = None
 
     try:
-        report.stack_canary = any("__security_check_cookie" in f.name for f in binary.imported_functions)
+        report.stack_canary = _pe_stack_cookie(binary)
     except Exception:
-        pass
+        report.notes.append("could not determine the /GS stack cookie")
 
     return report
 
