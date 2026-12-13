@@ -105,7 +105,7 @@ The `binary` and `apk` branches are alternatives -- the one that doesn't apply t
 |---|---|
 | **Strings** | URLs, IPs, filesystem paths, references to risky functions (`strcpy`, `system`, `eval(`, `pickle.loads`, etc.) |
 | **Secrets** | AWS/Google/Slack/GitHub key formats, PEM private key blocks, JWTs, generic password/API-key assignments, DB connection strings, plus high-entropy token detection for anything the regexes miss |
-| **Binaries** ([LIEF](https://lief.re/)) | NX/DEP, PIE/ASLR, RELRO (ELF), stack canary, Control Flow Guard / SafeSEH / high-entropy ASLR (PE), Authenticode signature, empty or relative `RPATH`/`RUNPATH` entries (ELF), and a curated list of memory-unsafe imports |
+| **Binaries** ([LIEF](https://lief.re/)) | NX/DEP, PIE/ASLR, RELRO (ELF), stack canary, Control Flow Guard / SafeSEH / high-entropy ASLR (PE), Authenticode signature, empty or relative `RPATH`/`RUNPATH` entries and text relocations (ELF), memory mapped both writable and executable (ELF segments, PE sections), and a curated list of memory-unsafe imports |
 | **APKs** ([androguard](https://github.com/androguard/androguard)) | `debuggable`, `allowBackup`, `usesCleartextTraffic`, dangerous permissions, exported activities/services/receivers/providers without `exported="false"`, signing scheme (v1-only), and a `targetSdkVersion` below 28 |
 
 The secret scanner also knows Stripe live keys, GitHub fine-grained tokens, SendGrid keys, npm tokens and Anthropic keys. It never prints a matched value in clear: `match` keeps only the first and last four characters, and so does the surrounding `context` -- including any other secret that sits next to it. The `strings` section is masked as well, with its own marker: a password inside a URL (`scheme://user:pw@host`) and any value matching one of the secret patterns print as `<redacted: ...>`, and a string over 8,192 characters is replaced by its length. `masked` counts the printed values this touched. Only what is printed is masked -- detection still runs on the raw strings -- and high-entropy tokens are not masked there, because that detection is heuristic. A report is still derived from the file; share it accordingly.
@@ -177,7 +177,7 @@ re-audit scan ./my_app.apk
 | `detect_file_type` | Identify ELF / PE / Mach-O / APK / JAR by magic bytes |
 | `scan_strings` | Extract + classify strings (URLs, IPs, paths, risky API names); credentials in the output are masked |
 | `scan_secrets` | Hardcoded credential/token/key pattern + high-entropy scan (redacted) |
-| `scan_binary_mitigations` | NX, PIE/ASLR, RELRO, stack canary, CFG, high-entropy ASLR, RPATH/RUNPATH, risky imports |
+| `scan_binary_mitigations` | NX, PIE/ASLR, RELRO, stack canary, CFG, high-entropy ASLR, RPATH/RUNPATH, text relocations, writable+executable memory, risky imports |
 | `scan_apk` | Debuggable/backup/cleartext flags, dangerous permissions, exported components, signing schemes, targetSdk |
 | `full_audit` | Runs all of the above and merges into one report (`dashboard=true` also returns a `dashboard_url`) |
 

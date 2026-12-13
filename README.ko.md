@@ -105,7 +105,7 @@ re-audit apk ./my_app.apk                       # APK manifest 감사만
 |---|---|
 | **문자열** | URL, IP, 파일시스템 경로, 위험한 함수 참조(`strcpy`, `system`, `eval(`, `pickle.loads` 등) |
 | **시크릿** | AWS/Google/Slack/GitHub 키 형식, PEM 개인키 블록, JWT, 일반적인 패스워드/API 키 할당문, DB 연결 문자열, 그리고 정규식이 놓칠 만한 것들을 위한 고엔트로피 토큰 탐지 |
-| **바이너리** ([LIEF](https://lief.re/) 사용) | NX/DEP, PIE/ASLR, RELRO(ELF), 스택 카나리, Control Flow Guard / SafeSEH / high-entropy ASLR(PE), Authenticode 서명, 비어 있거나 상대 경로인 `RPATH`/`RUNPATH` 항목(ELF), 그리고 메모리 안전하지 않은 import 목록 |
+| **바이너리** ([LIEF](https://lief.re/) 사용) | NX/DEP, PIE/ASLR, RELRO(ELF), 스택 카나리, Control Flow Guard / SafeSEH / high-entropy ASLR(PE), Authenticode 서명, 비어 있거나 상대 경로인 `RPATH`/`RUNPATH` 항목과 텍스트 재배치(ELF), 쓰기와 실행이 동시에 가능한 메모리(ELF 세그먼트, PE 섹션), 그리고 메모리 안전하지 않은 import 목록 |
 | **APK** ([androguard](https://github.com/androguard/androguard) 사용) | `debuggable`, `allowBackup`, `usesCleartextTraffic`, 위험 권한, `exported="false"`가 없는 exported activity/service/receiver/provider, 서명 방식(v1 단독), 28 미만의 `targetSdkVersion` |
 
 시크릿 스캐너는 Stripe 라이브 키, GitHub fine-grained 토큰, SendGrid 키, npm 토큰, Anthropic 키도 알아봅니다. 매치된 값은 평문으로 출력하지 않습니다. `match`는 앞뒤 네 글자만 남기고, 주변 `context`도 마찬가지이며 바로 옆에 있는 다른 시크릿까지 가립니다. `strings` 섹션도 별도의 표기로 가립니다. URL 속 비밀번호(`scheme://user:pw@host`)와 시크릿 패턴에 걸리는 값은 `<redacted: ...>`로 출력되고, 8,192자를 넘는 문자열은 길이만 표시됩니다. `masked`는 이 때문에 영향받은 출력 값의 개수입니다. 가리는 것은 출력되는 값뿐이고 탐지는 여전히 원본 문자열에서 돌아갑니다. 높은 엔트로피 토큰은 휴리스틱이라 여기서는 가리지 않습니다. 리포트도 파일에서 나온 결과물이니 공유할 때 주의하세요.
@@ -177,7 +177,7 @@ re-audit scan ./my_app.apk
 | `detect_file_type` | 매직 바이트로 ELF / PE / Mach-O / APK / JAR 식별 |
 | `scan_strings` | 문자열 추출 + 분류 (URL, IP, 경로, 위험한 API 이름). 출력에 든 자격증명은 가립니다 |
 | `scan_secrets` | 하드코딩된 자격증명/토큰/키 패턴 + 고엔트로피 스캔 (redact 처리) |
-| `scan_binary_mitigations` | NX, PIE/ASLR, RELRO, 스택 카나리, CFG, high-entropy ASLR, RPATH/RUNPATH, 위험한 import |
+| `scan_binary_mitigations` | NX, PIE/ASLR, RELRO, 스택 카나리, CFG, high-entropy ASLR, RPATH/RUNPATH, 텍스트 재배치, 쓰기+실행 가능 메모리, 위험한 import |
 | `scan_apk` | debuggable/backup/cleartext 플래그, 위험 권한, exported 컴포넌트, 서명 방식, targetSdk |
 | `full_audit` | 위 전부 실행해서 하나의 리포트로 합침 (`dashboard=true`면 `dashboard_url`도 반환) |
 
