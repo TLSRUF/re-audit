@@ -3,13 +3,14 @@
 Checks compile-time/link-time exploit mitigations (NX, PIE/ASLR, RELRO,
 stack canary, CFG, SafeSEH, high-entropy ASLR, Authenticode signature, unsafe
 ELF RPATH/RUNPATH, memory that is both writable and executable, ELF text
-relocations) and flags imported
+relocations, Mach-O code signature) and flags imported
 functions that are historically associated with memory-corruption bugs.
 This is a static, read-only inspection -- it never executes the target.
 """
 from __future__ import annotations
 
 import itertools
+import struct
 from dataclasses import dataclass, field
 
 import lief
@@ -69,6 +70,9 @@ _ORIGIN_TOKENS = ("$ORIGIN", "${ORIGIN}", "$LIB", "${LIB}", "$PLATFORM", "${PLAT
 # Like the dynamic entries, the number of segments/sections is attacker-controlled.
 _MAX_REGIONS_SCANNED = 4096
 _MAX_REGIONS_KEPT = 64
+_MAX_SYMBOLS_SCANNED = 200_000
+# Mach-O prefixes every C symbol with an underscore.
+_MACHO_STACK_GUARD_SYMBOLS = frozenset({"___stack_chk_fail", "___stack_chk_guard"})
 
 
 def _unsafe_search_paths(raw: str) -> list[str]:
@@ -189,6 +193,24 @@ def _pe_stack_cookie(binary: lief.PE.Binary) -> bool | None:
     return False if has_code else None
 
 
+def _pe_safe_seh(binary: lief.PE.Binary) -> bool | None:
+    """SafeSEH, which exists only for 32-bit x86 images (x64 handlers are table-driven
+    by design, so it does not apply: None).
+
+    An x86 image is safe if it declares it uses no SEH at all (the NO_SEH flag) or
+    registers its handlers in the load configuration's SafeSEH table. The check used
+    to be "NO_SEH is absent", which is backwards for images that use no SEH and
+    claims a protection for 64-bit images that has no meaning there."""
+    if binary.header.machine != lief.PE.Header.MACHINE_TYPES.I386:
+        return None
+    if lief.PE.OptionalHeader.DLL_CHARACTERISTICS.NO_SEH in binary.optional_header.dll_characteristics_lists:
+        return True
+    if binary.has_configuration:
+        config = binary.load_configuration
+        return bool(getattr(config, "se_handler_table", 0) and getattr(config, "se_handler_count", 0))
+    return False
+
+
 def _analyze_pe(binary: lief.PE.Binary) -> MitigationReport:
     report = MitigationReport(format="PE")
     try:
@@ -196,12 +218,16 @@ def _analyze_pe(binary: lief.PE.Binary) -> MitigationReport:
         report.nx = lief.PE.OptionalHeader.DLL_CHARACTERISTICS.NX_COMPAT in characteristics
         report.pie_or_aslr = lief.PE.OptionalHeader.DLL_CHARACTERISTICS.DYNAMIC_BASE in characteristics
         report.cfg = lief.PE.OptionalHeader.DLL_CHARACTERISTICS.GUARD_CF in characteristics
-        report.safe_seh = lief.PE.OptionalHeader.DLL_CHARACTERISTICS.NO_SEH not in characteristics
         # High-entropy ASLR only exists for 64-bit images, and only matters when ASLR is on.
         if report.pie_or_aslr and binary.optional_header.magic == lief.PE.PE_TYPE.PE32_PLUS:
             report.high_entropy_aslr = lief.PE.OptionalHeader.DLL_CHARACTERISTICS.HIGH_ENTROPY_VA in characteristics
     except Exception as exc:
         report.notes.append(f"could not read DLL characteristics: {exc}")
+
+    try:
+        report.safe_seh = _pe_safe_seh(binary)
+    except Exception:
+        report.notes.append("could not determine SafeSEH")
 
     try:
         report.signed = binary.has_signatures
@@ -238,7 +264,41 @@ def _analyze_macho(binary: lief.MachO.Binary) -> MitigationReport:
         report.nx = binary.header.has(lief.MachO.Header.FLAGS.NO_HEAP_EXECUTION)
     except Exception:
         pass
+
+    try:
+        report.signed = bool(binary.has_code_signature)
+    except Exception:
+        report.notes.append("could not read the code signature")
+
+    try:
+        names = (s.name for s in itertools.islice(binary.imported_symbols, _MAX_SYMBOLS_SCANNED))
+        report.stack_canary = any(name in _MACHO_STACK_GUARD_SYMBOLS for name in names)
+    except Exception:
+        report.notes.append("could not read imported symbols")
+
+    try:
+        both = 0x2 | 0x4  # VM_PROT_WRITE | VM_PROT_EXECUTE
+        for seg in itertools.islice(binary.segments, _MAX_REGIONS_SCANNED):
+            if int(seg.init_protection) & both == both and len(report.writable_executable) < _MAX_REGIONS_KEPT:
+                report.writable_executable.append(seg.name[:60])
+    except Exception:
+        report.notes.append("could not read segment protections")
     return report
+
+
+def _fat_slice_count(path: str) -> int:
+    """Architecture slices in a universal ("fat") Mach-O; 1 for a thin file.
+
+    lief.parse() hands back only the first slice of a universal binary, so the
+    other architectures are not analyzed, and the report should say so."""
+    try:
+        with open(path, "rb") as f:
+            head = f.read(8)
+    except OSError:
+        return 1
+    if len(head) == 8 and head[:4] == b"\xca\xfe\xba\xbe":
+        return struct.unpack(">I", head[4:])[0]
+    return 1
 
 
 def analyze(path: str) -> BinaryReport:
@@ -256,6 +316,11 @@ def analyze(path: str) -> BinaryReport:
     elif isinstance(binary, lief.MachO.Binary):
         mitigations = _analyze_macho(binary)
         arch = str(binary.header.cpu_type)
+        slices = _fat_slice_count(path)
+        if slices > 1:
+            mitigations.notes.append(
+                f"universal binary: only the first of {slices} architecture slices ({arch}) was analyzed"
+            )
     else:
         mitigations = MitigationReport(format="unknown")
         arch = None

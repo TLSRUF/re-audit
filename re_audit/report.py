@@ -215,6 +215,20 @@ def audit_file(path: str, max_strings_sample: int = 40, on_event: EventCallback 
                     "MEDIUM: ELF has text relocations (DT_TEXTREL) -- the loader has to make code pages writable"
                     " to patch them, which defeats W^X and stops the pages being shared.",
                 )
+            if m.safe_seh is False:
+                add_finding(
+                    "binary",
+                    "binary/no-safeseh",
+                    "MEDIUM: 32-bit PE uses structured exception handling without SafeSEH -- an overwritten"
+                    " exception handler record can redirect execution.",
+                )
+            if bin_report.format == "Mach-O" and m.signed is False:
+                add_finding(
+                    "binary",
+                    "binary/no-code-signature",
+                    "LOW: Mach-O has no code signature -- its origin and integrity cannot be verified,"
+                    " and Apple silicon will not run it.",
+                )
             if m.high_entropy_aslr is False:
                 add_finding(
                     "binary",
