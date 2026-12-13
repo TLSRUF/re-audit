@@ -2,7 +2,8 @@
 
 Checks compile-time/link-time exploit mitigations (NX, PIE/ASLR, RELRO,
 stack canary, CFG, SafeSEH, high-entropy ASLR, Authenticode signature, unsafe
-ELF RPATH/RUNPATH) and flags imported
+ELF RPATH/RUNPATH, memory that is both writable and executable, ELF text
+relocations) and flags imported
 functions that are historically associated with memory-corruption bugs.
 This is a static, read-only inspection -- it never executes the target.
 """
@@ -39,6 +40,12 @@ class MitigationReport:
     # ELF RPATH/RUNPATH entries that are empty or relative (resolved against the
     # working directory, so a hijackable library search path). $ORIGIN/absolute are fine.
     unsafe_search_paths: list[str] = field(default_factory=list)
+    # Loadable regions mapped both writable and executable (ELF PT_LOAD segments,
+    # PE sections): injected code can run there without any further mapping.
+    writable_executable: list[str] = field(default_factory=list)
+    # ELF only: relocations in the text segment (DT_TEXTREL / DF_TEXTREL) force the
+    # loader to make code pages writable. None when not ELF or not determinable.
+    text_relocations: bool | None = None
     notes: list[str] = field(default_factory=list)
 
 
@@ -59,6 +66,9 @@ _MAX_SEARCH_PATH_CHARS = 65536
 _MAX_SEARCH_PATH_ENTRIES = 256
 _MAX_DYNAMIC_ENTRIES = 4096
 _ORIGIN_TOKENS = ("$ORIGIN", "${ORIGIN}", "$LIB", "${LIB}", "$PLATFORM", "${PLATFORM}")
+# Like the dynamic entries, the number of segments/sections is attacker-controlled.
+_MAX_REGIONS_SCANNED = 4096
+_MAX_REGIONS_KEPT = 64
 
 
 def _unsafe_search_paths(raw: str) -> list[str]:
@@ -131,6 +141,25 @@ def _analyze_elf(binary: lief.ELF.Binary) -> MitigationReport:
         report.notes.append("could not read RPATH/RUNPATH")
 
     try:
+        load = lief.ELF.Segment.TYPE.LOAD
+        writable, executable = lief.ELF.Segment.FLAGS.W, lief.ELF.Segment.FLAGS.X
+        for seg in itertools.islice(binary.segments, _MAX_REGIONS_SCANNED):
+            # PT_GNU_STACK is left out on purpose: an executable stack is the NX check's finding.
+            if seg.type == load and seg.has(writable) and seg.has(executable):
+                if len(report.writable_executable) < _MAX_REGIONS_KEPT:
+                    report.writable_executable.append(f"LOAD@0x{seg.virtual_address:x}")
+    except Exception:
+        report.notes.append("could not read segment permissions")
+
+    try:
+        textrel = binary.has(lief.ELF.DynamicEntry.TAG.TEXTREL)
+        if not textrel and binary.has(lief.ELF.DynamicEntry.TAG.FLAGS):
+            textrel = binary.get(lief.ELF.DynamicEntry.TAG.FLAGS).has(lief.ELF.DynamicEntryFlags.FLAG.TEXTREL)
+        report.text_relocations = bool(textrel)
+    except Exception:
+        report.notes.append("could not read text-relocation flags")
+
+    try:
         report.stripped = binary.header.section_headers_offset == 0 or not any(
             s.name == ".symtab" for s in binary.sections
         )
@@ -183,6 +212,18 @@ def _analyze_pe(binary: lief.PE.Binary) -> MitigationReport:
         report.stack_canary = _pe_stack_cookie(binary)
     except Exception:
         report.notes.append("could not determine the /GS stack cookie")
+
+    try:
+        write, execute = lief.PE.Section.CHARACTERISTICS.MEM_WRITE, lief.PE.Section.CHARACTERISTICS.MEM_EXECUTE
+        for section in itertools.islice(binary.sections, _MAX_REGIONS_SCANNED):
+            flags = section.characteristics_lists
+            if write in flags and execute in flags and len(report.writable_executable) < _MAX_REGIONS_KEPT:
+                # A name longer than 8 characters is stored in the COFF string table and the
+                # header holds only a reference such as "/4"; show the resolved name.
+                resolved = getattr(getattr(section, "coff_string", None), "string", None) or section.name
+                report.writable_executable.append(resolved[:60])
+    except Exception:
+        report.notes.append("could not read section permissions")
 
     return report
 
