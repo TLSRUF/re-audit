@@ -205,7 +205,7 @@ re-audit scan ./app.apk --fail-on high --out report.json
 
 JSON 리포트에는 finding이 두 번 들어 있습니다. `summary_findings`(`"HIGH: ..."` 문자열, 기존 그대로)와 스크립트용 `findings`(`{stage, rule, severity, message}`)입니다. `rule`은 해당 점검의 고정 ID(`binary/no-pie`, `apk/exported-provider` 등 -- [`re_audit/rules.py`](re_audit/rules.py) 참고)이고, `message` 문구는 바뀔 수 있어도 ID는 바뀌지 않습니다.
 
-`--sarif scan.sarif`는 같은 finding을 SARIF 2.1.0으로 써서, 이를 받는 도구에 넘길 수 있게 합니다. 각 결과에는 `ruleId`, 레벨(`CRITICAL`/`HIGH` → error, `MEDIUM` → warning, 나머지 → note), 그리고 위치로 스캔한 파일 하나가 들어갑니다. finding이 파일 전체에 대한 것이라 줄 번호는 없습니다. 분석기가 죽은 경우는 "결과 0건"이 아니라 실패한 실행으로 기록됩니다. 구조는 테스트로 검증했지만, 특정 코드 스캐닝 서비스에서 실제로 돌려 보지는 않았습니다.
+`--sarif scan.sarif`는 같은 finding을 SARIF 2.1.0으로 써서, 이를 받는 도구에 넘길 수 있게 합니다. 각 결과에는 `ruleId`, 레벨(`CRITICAL`/`HIGH` → error, `MEDIUM` → warning, 나머지 → note), 그리고 위치로 스캔한 파일 하나가 들어갑니다. finding이 파일 전체에 대한 것이라 줄 번호는 없습니다. 분석기가 죽은 경우는 "결과 0건"이 아니라 실패한 실행으로 기록됩니다. 테스트가 출력을 OASIS 공식 SARIF 2.1.0 JSON 스키마(`tests/fixtures/`에 포함)로 검증하고 까다로운 파일 경로도 확인하지만, 특정 코드 스캐닝 서비스에 실제로 올려 보지는 않았습니다.
 
 **구성**
 
@@ -231,7 +231,7 @@ JSON 리포트에는 finding이 두 번 들어 있습니다. `summary_findings`(
 
 ```bash
 pip install -e .
-pip install pytest
+pip install pytest jsonschema   # jsonschema: SARIF 출력을 공식 스키마로 검증합니다
 pytest tests/ -v
 ```
 
