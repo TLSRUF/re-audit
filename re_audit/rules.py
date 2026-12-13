@@ -18,6 +18,8 @@ RULES: dict[str, str] = {
     "binary/risky-imports": "Binary imports known memory-unsafe functions",
     "binary/insecure-rpath": "ELF RPATH/RUNPATH has empty or relative entries (library search-path hijack)",
     "binary/no-high-entropy-aslr": "64-bit PE has ASLR but not high-entropy ASLR",
+    "binary/no-safeseh": "32-bit PE uses structured exception handling without SafeSEH",
+    "binary/no-code-signature": "Mach-O has no code signature",
     "binary/writable-executable": "Memory region (ELF load segment, PE section) is both writable and executable",
     "binary/text-relocations": "ELF has text relocations (DT_TEXTREL): code pages are made writable at load time",
     "apk/debuggable": "android:debuggable is enabled",
