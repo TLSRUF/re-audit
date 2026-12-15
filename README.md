@@ -15,6 +15,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT"></a>
   <img src="https://img.shields.io/badge/python-3.10%2B-blue.svg" alt="Python 3.10+">
   <a href="https://m8ven.ai/mcp/tlsruf-re-audit-ark0u6?s=readme"><img src="https://m8ven.ai/badge/mcp/tlsruf-re-audit-ark0u6?v=485ca08589862abef831e98e8e11387b" alt="M8ven Score"></a>
+  <a href="https://glama.ai/mcp/servers/TLSRUF/re-audit"><img src="https://glama.ai/mcp/servers/TLSRUF/re-audit/badges/score.svg" alt="TLSRUF/re-audit MCP server on Glama"></a>
 </p>
 
 <p align="center">
@@ -116,7 +117,7 @@ The secret scanner also knows Stripe live keys, GitHub fine-grained tokens, Send
 
 - **Measured, not guessed** -- a scan of `notepad.exe` (352 KB) took roughly 50-85 ms end to end across several runs on the development machine (Windows; yours will differ). The dashboard shows the per-stage numbers.
 - **Real artifacts, not mocks** -- the tests run against `C:\Windows\System32\notepad.exe` and synthetic secret fixtures. CI runs on `windows-latest` for Python 3.10, 3.11 and 3.12, smoke-tests the CLI, and asserts the MCP server registers all 6 tools.
-- **83 tests** -- `pytest tests/ -q` gives 83 passed, 1 skipped (as of 2026-12-09). The skip is the APK end-to-end test, which needs a real debug `.apk` you own (`RE_AUDIT_TEST_APK`).
+- **335 tests** -- `pytest tests/ -q` gives 334 passed, 1 skipped (as of 2026-12-15). The skip is the APK end-to-end test, which needs a real debug `.apk` you own (`RE_AUDIT_TEST_APK`).
 - **Built for hostile input** -- re-audit's whole job is parsing files you don't necessarily trust, so a scan running on attacker-chosen bytes is the normal case. A [Cloudflare security-audit-skill](https://github.com/cloudflare/security-audit-skill) review of this repo found and fixed two concrete DoS vectors, both confirmed with real local measurements before the fix:
   - A ~50-byte crafted string could hang the secrets scanner for minutes (ReDoS in a regex) -- fixed by rewriting it as a linear-time check.
   - A sub-2MB crafted APK could force ~1-2GB of memory via decompression-bomb amplification in a dependency -- fixed with a header-only size check before any entry is decompressed.
