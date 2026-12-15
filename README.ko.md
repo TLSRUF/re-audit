@@ -15,6 +15,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT"></a>
   <img src="https://img.shields.io/badge/python-3.10%2B-blue.svg" alt="Python 3.10+">
   <a href="https://m8ven.ai/mcp/tlsruf-re-audit-ark0u6?s=readme"><img src="https://m8ven.ai/badge/mcp/tlsruf-re-audit-ark0u6?v=485ca08589862abef831e98e8e11387b" alt="M8ven Score"></a>
+  <a href="https://glama.ai/mcp/servers/TLSRUF/re-audit"><img src="https://glama.ai/mcp/servers/TLSRUF/re-audit/badges/score.svg" alt="TLSRUF/re-audit MCP server on Glama"></a>
 </p>
 
 <p align="center">
@@ -116,7 +117,7 @@ re-audit apk ./my_app.apk                       # APK manifest 감사만
 
 - **추측이 아니라 측정** -- `notepad.exe`(352 KB) 스캔은 개발 PC(Windows)에서 여러 번 돌려 보니 처음부터 끝까지 대략 50~85 ms였습니다(환경에 따라 다릅니다). 단계별 수치는 대시보드에서 볼 수 있습니다.
 - **목(mock)이 아니라 실제 아티팩트** -- 테스트는 `C:\Windows\System32\notepad.exe`와 가짜(synthetic) 시크릿 픽스처를 대상으로 돕니다. CI는 `windows-latest`에서 Python 3.10, 3.11, 3.12로 실행되고, CLI를 스모크 테스트하며, MCP 서버가 툴 6개를 모두 등록하는지 확인합니다.
-- **테스트 83개** -- `pytest tests/ -q` 결과는 83 passed, 1 skipped입니다(2026-12-09 기준). 스킵되는 건 APK end-to-end 테스트로, 본인 소유의 실제 디버그 `.apk`가 필요합니다(`RE_AUDIT_TEST_APK`).
+- **테스트 335개** -- `pytest tests/ -q` 결과는 334 passed, 1 skipped입니다(2026-12-15 기준). 스킵되는 건 APK end-to-end 테스트로, 본인 소유의 실제 디버그 `.apk`가 필요합니다(`RE_AUDIT_TEST_APK`).
 - **적대적 입력을 전제로 설계** -- re-audit은 애초에 신뢰할 수 없는 파일을 분석하는 게 본업이라, 공격자가 고른 바이트를 스캔하는 게 예외가 아니라 일반적인 상황입니다. [Cloudflare security-audit-skill](https://github.com/cloudflare/security-audit-skill)로 이 저장소를 감사한 결과, 실제로 로컬에서 측정까지 확인된 구체적인 DoS 취약점 2개를 찾아서 고쳤습니다:
   - 50바이트 정도의 크래프트된 문자열이 시크릿 스캐너를 몇 분간 멈추게 할 수 있었음(정규식 ReDoS) -- 선형 시간 검사로 다시 작성해서 수정.
   - 2MB 이하의 크래프트된 APK가 의존성 라이브러리의 압축 해제 폭탄 증폭을 통해 1~2GB의 메모리를 강제로 할당시킬 수 있었음 -- 실제 압축 해제 전에 헤더만 보는 크기 체크를 추가해서 수정.
