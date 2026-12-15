@@ -108,6 +108,9 @@ def build_checks(stage: str, detail: dict) -> list[dict]:
             if mits.get(key) is None:
                 continue
             state, shown = _tri(mits[key])
+            if key == "signed" and mits.get("format") == "PE":
+                # Only an embedded signature is read, and catalog-signed files have none: not a defect.
+                label, state = "Embedded signature", "note" if state == "bad" else state
             out.append(_check(key, label, state, shown))
         out.append(_count_check("risky_imports", "Risky imports", _int(d.get("risky_imports")), "bad"))
         return out
