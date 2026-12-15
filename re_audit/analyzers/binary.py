@@ -26,6 +26,14 @@ RISKY_IMPORTS = {
 }
 
 
+# For a PE, `signed` is whether an Authenticode signature is embedded in the file. Most Windows
+# system binaries (notepad.exe, ...) are signed through a catalog instead, which is not read here.
+_PE_NO_EMBEDDED_SIGNATURE = (
+    "no embedded Authenticode signature; this does not mean the file is unsigned -- most Windows "
+    "system files are signed through a catalog, which this check does not read"
+)
+
+
 @dataclass
 class MitigationReport:
     format: str
@@ -231,6 +239,8 @@ def _analyze_pe(binary: lief.PE.Binary) -> MitigationReport:
 
     try:
         report.signed = binary.has_signatures
+        if report.signed is False:
+            report.notes.append(_PE_NO_EMBEDDED_SIGNATURE)
     except Exception:
         report.signed = None
 

@@ -264,14 +264,19 @@ def binary(path: str) -> None:
         ("Stack canary", m.stack_canary),
         ("CFG (PE)", m.cfg),
         ("SafeSEH (PE)", m.safe_seh),
-        ("Signed", m.signed),
+        ("Embedded signature (PE)" if m.format == "PE" else "Signed", m.signed),
         ("Stripped", m.stripped),
     ]:
         if val is None:
             continue
         style = "green" if val in (True, "full") else "red" if val in (False, "none") else "yellow"
+        if m.format == "PE" and name.startswith("Embedded signature") and val is False:
+            style = "yellow"  # catalog-signed files have no embedded signature: not a defect
         table.add_row(name, f"[{style}]{val}[/]")
     console.print(table)
+    if m.format == "PE" and m.signed is False:
+        console.print("[dim]Only an embedded signature is read; catalog-signed files (most Windows "
+                      "system binaries) show False.[/]")
 
     if rep.risky_imports:
         console.print(f"\n[bold red]Risky imports:[/] {', '.join(rep.risky_imports)}")

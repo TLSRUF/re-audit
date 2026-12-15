@@ -49,6 +49,9 @@ def _mitigations_table(mitigations: dict) -> str:
             continue
         ok = val in (True, "full")
         bad = val in (False, "none")
+        if key == "signed" and mitigations.get("format") == "PE":
+            # Only an embedded signature is read, and catalog-signed files have none: not a defect.
+            label, bad = "Embedded signature", False
         cls = "ok" if ok else "bad" if bad else "warn"
         rows.append(f'<tr><td>{_esc(label)}</td><td class="status-{cls}">{_esc(val)}</td></tr>')
     if not rows:
