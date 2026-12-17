@@ -316,9 +316,17 @@ def test_a_real_macho_is_not_reported_as_nx_disabled(macho_cc, tmp_path, case):
     assert "binary/nx-disabled" not in _mitigation_rules(path)
 
 
-def test_allow_stack_execute_is_reported_as_nx_disabled(macho_cc, tmp_path):
-    path = _try_compile(macho_cc, tmp_path, "stackexec", PLAIN,
-                        ["-O1", "-arch", "x86_64", "-Wl,-allow_stack_execute"])
+def test_a_file_that_allows_stack_execution_is_reported_as_nx_disabled(macho_cc, tmp_path):
+    # Apple's current linker rejects -allow_stack_execute, so set MH_ALLOW_STACK_EXECUTION in the
+    # header of a real binary and let Apple's own otool confirm that it reads the bit as that flag.
+    path = _compile(macho_cc, tmp_path, "stackexec", PLAIN, MACHO_BUILDS["x86_64"])
+    data = bytearray(path.read_bytes())
+    assert data[:4] == b"\xcf\xfa\xed\xfe"  # thin little-endian 64-bit: magic, cputype, cpusubtype, filetype, ncmds, sizeofcmds, flags
+    flags_at = 24
+    flags = int.from_bytes(data[flags_at:flags_at + 4], "little") | 0x00020000
+    data[flags_at:flags_at + 4] = flags.to_bytes(4, "little")
+    path.write_bytes(data)
+    assert "ALLOW_STACK_EXECUTION" in _run("otool", "-hv", path).stdout
     assert _analyze(path).mitigations.nx is False
     assert "binary/nx-disabled" in _mitigation_rules(path)
 
