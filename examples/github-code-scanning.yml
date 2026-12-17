@@ -1,0 +1,50 @@
+# Scan a build artifact with re-audit and publish the findings to GitHub code scanning.
+#
+# Copy this file to .github/workflows/re-audit.yml in your repository and replace the
+# "Build" step with whatever produces the file you want audited (an APK, an ELF, ...).
+# Findings then show up under Security > Code scanning, and a HIGH or CRITICAL finding
+# fails the job. See "CI gate" in the README for what the findings mean and their limits.
+name: re-audit
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write # lets the upload step publish to code scanning
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Build
+        # YOUR build: it must leave the file to audit at build/app.apk
+        run: ./build.sh
+
+      - name: Install re-audit
+        # Not on PyPI yet. In real use pin a release tag or a commit SHA instead of main.
+        run: pip install "git+https://github.com/TLSRUF/re-audit@main"
+
+      - name: Scan
+        # Writes re-audit.sarif first, then exits 3 if a HIGH or CRITICAL finding is present.
+        run: re-audit scan build/app.apk --sarif re-audit.sarif --fail-on high
+
+      - name: Upload to code scanning
+        # always(): a failed gate is exactly when the findings are wanted in code scanning.
+        # The fork check is there because a pull request from a fork gets a read-only token,
+        # so this step could only fail.
+        if: ${{ always() && hashFiles('re-audit.sarif') != '' && github.event.pull_request.head.repo.fork != true }}
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: re-audit.sarif
+          category: re-audit
