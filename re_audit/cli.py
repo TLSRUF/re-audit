@@ -303,6 +303,12 @@ def apk(path: str) -> None:
         console.print(f"Exported services: {rep.exported_services}")
     if rep.exported_receivers:
         console.print(f"Exported receivers: {rep.exported_receivers}")
+    if rep.permission_guarded:
+        # markup=False: the names come from the (untrusted) manifest.
+        console.print(
+            f"Exported but guarded by a permission (not flagged): {rep.permission_guarded}",
+            style="dim", markup=False, highlight=False,
+        )
 
 
 if __name__ == "__main__":

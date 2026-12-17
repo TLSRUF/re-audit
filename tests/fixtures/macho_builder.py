@@ -19,6 +19,7 @@ CPU_TYPE_X86_64 = 0x01000007
 CPU_TYPE_ARM64 = 0x0100000C
 MH_EXECUTE = 2
 
+MH_ALLOW_STACK_EXECUTION = 0x00020000
 MH_PIE = 0x00200000
 MH_NO_HEAP_EXECUTION = 0x01000000
 
@@ -40,7 +41,7 @@ def build_macho(
     segments: tuple[tuple[str, int], ...] = (("__TEXT", RX),),
     imports: tuple[str, ...] = (),
     signed: bool = False,
-    flags: int = MH_PIE | MH_NO_HEAP_EXECUTION,
+    flags: int = MH_PIE,  # what ld64 emits for x86_64/arm64; MH_NO_HEAP_EXECUTION is an i386-only flag
     cputype: int = CPU_TYPE_X86_64,
 ) -> bytes:
     """`segments` is (name, initial protection); `imports` are undefined external symbols."""

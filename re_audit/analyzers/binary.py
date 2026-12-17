@@ -79,6 +79,7 @@ _ORIGIN_TOKENS = ("$ORIGIN", "${ORIGIN}", "$LIB", "${LIB}", "$PLATFORM", "${PLAT
 _MAX_REGIONS_SCANNED = 4096
 _MAX_REGIONS_KEPT = 64
 _MAX_SYMBOLS_SCANNED = 200_000
+_ELF_STACK_GUARD_SYMBOLS = frozenset({"__stack_chk_fail", "__stack_chk_guard"})
 # Mach-O prefixes every C symbol with an underscore.
 _MACHO_STACK_GUARD_SYMBOLS = frozenset({"___stack_chk_fail", "___stack_chk_guard"})
 
@@ -96,14 +97,29 @@ def _unsafe_search_paths(raw: str) -> list[str]:
     return unsafe
 
 
+def _elf_stack_canary(binary: lief.ELF.Binary) -> bool | None:
+    """Whether the image uses stack canaries, judged by an import of the failure handler.
+
+    A dynamically linked image imports `__stack_chk_fail` from libc, so its dynamic
+    symbol table says whether the code references it. A statically linked one has no
+    dynamic symbols, and the handler is linked in from libc.a whether or not the
+    program's own code uses canaries -- there the symbol proves nothing either way, so
+    the answer is "unknown" (None) instead of a "no canary" the file does not show."""
+    names = [s.name for s in itertools.islice(binary.dynamic_symbols, _MAX_SYMBOLS_SCANNED) if s.name]
+    if not names:
+        return None
+    return any(name in _ELF_STACK_GUARD_SYMBOLS for name in names)
+
+
 def _analyze_elf(binary: lief.ELF.Binary) -> MitigationReport:
     report = MitigationReport(format="ELF")
 
     report.nx = binary.has_nx if hasattr(binary, "has_nx") else None
 
-    # PIE: ET_DYN with no interpreter-less static exec. LIEF exposes is_pie.
+    # LIEF's is_pie is False for a shared library (ET_DYN without an interpreter), but every
+    # ET_DYN image is loaded at a randomized base, so a library is not "no PIE".
     try:
-        report.pie_or_aslr = bool(binary.is_pie)
+        report.pie_or_aslr = bool(binary.is_pie) or binary.header.file_type == lief.ELF.Header.FILE_TYPE.DYN
     except Exception:
         report.pie_or_aslr = None
 
@@ -133,10 +149,14 @@ def _analyze_elf(binary: lief.ELF.Binary) -> MitigationReport:
         report.notes.append("could not determine RELRO")
 
     try:
-        symbol_names = {s.name for s in binary.dynamic_symbols}
-        report.stack_canary = "__stack_chk_fail" in symbol_names
+        report.stack_canary = _elf_stack_canary(binary)
+        if report.stack_canary is None:
+            report.notes.append(
+                "no dynamic symbols (statically linked): stack-canary use cannot be told from the symbols"
+            )
     except Exception:
         report.stack_canary = None
+        report.notes.append("could not read dynamic symbols")
 
     try:
         for entry in itertools.islice(binary.dynamic_entries, _MAX_DYNAMIC_ENTRIES):
@@ -172,11 +192,12 @@ def _analyze_elf(binary: lief.ELF.Binary) -> MitigationReport:
         report.notes.append("could not read text-relocation flags")
 
     try:
-        report.stripped = binary.header.section_headers_offset == 0 or not any(
-            s.name == ".symtab" for s in binary.sections
+        # No section headers at all means no .symtab either, so that case is "stripped" too.
+        report.stripped = not any(
+            s.name == ".symtab" for s in itertools.islice(binary.sections, _MAX_REGIONS_SCANNED)
         )
     except Exception:
-        pass
+        report.notes.append("could not tell whether symbols are stripped")
 
     return report
 
@@ -264,16 +285,31 @@ def _analyze_pe(binary: lief.PE.Binary) -> MitigationReport:
     return report
 
 
+def _macho_nx(binary: lief.MachO.Binary) -> bool:
+    """Whether the stack and heap are non-executable.
+
+    64-bit images (x86_64, arm64) always get a non-executable heap, and a non-executable
+    stack unless the file asks otherwise with MH_ALLOW_STACK_EXECUTION. MH_NO_HEAP_EXECUTION
+    exists for 32-bit i386, whose heap is executable by default; no toolchain sets it for
+    64-bit code, so requiring it reported "NX disabled" for every real Mach-O."""
+    header = binary.header
+    if header.has(lief.MachO.Header.FLAGS.ALLOW_STACK_EXECUTION):
+        return False
+    if header.cpu_type == lief.MachO.Header.CPU_TYPE.X86:
+        return header.has(lief.MachO.Header.FLAGS.NO_HEAP_EXECUTION)
+    return True
+
+
 def _analyze_macho(binary: lief.MachO.Binary) -> MitigationReport:
     report = MitigationReport(format="Mach-O")
     try:
         report.pie_or_aslr = binary.header.has(lief.MachO.Header.FLAGS.PIE)
     except Exception:
-        pass
+        report.notes.append("could not read the header flags")
     try:
-        report.nx = binary.header.has(lief.MachO.Header.FLAGS.NO_HEAP_EXECUTION)
+        report.nx = _macho_nx(binary)
     except Exception:
-        pass
+        report.notes.append("could not read the header flags")
 
     try:
         report.signed = bool(binary.has_code_signature)
