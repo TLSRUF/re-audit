@@ -117,7 +117,7 @@ re-audit apk ./my_app.apk                       # APK manifest 감사만
 
 - **추측이 아니라 측정** -- `notepad.exe`(352 KB) 스캔은 개발 PC(Windows)에서 여러 번 돌려 보니 처음부터 끝까지 대략 50~85 ms였습니다(환경에 따라 다릅니다). 단계별 수치는 대시보드에서 볼 수 있습니다.
 - **목(mock)이 아니라 실제 아티팩트** -- 테스트는 `C:\Windows\System32\notepad.exe`와 가짜(synthetic) 시크릿 픽스처를 대상으로 돕니다. CI는 `windows-latest`에서 Python 3.10, 3.11, 3.12로 실행되고, CLI를 스모크 테스트하며, MCP 서버가 툴 6개를 모두 등록하는지 확인합니다. 두 번째 잡 `real-binaries`는 러너의 컴파일러로 ELF(Linux)·Mach-O(macOS) 바이너리를 직접 컴파일하고 Android SDK(`aapt2`, `d8`, `apksigner`)로 APK를 만든 뒤, 만들 때 쓴 플래그(Mach-O는 `codesign`, `otool`, `nm`의 출력까지)와 분석 결과를 대조합니다.
-- **테스트 427개** -- C 컴파일러와 Android SDK가 없는 Windows PC에서 `pytest tests/ -q` 결과는 383 passed, 44 skipped입니다(2026-12-17 기준). 스킵되는 건 실제 툴체인이 필요한 테스트(CI의 `real-binaries` 잡이 Linux·macOS에서 실행)와, 본인 소유의 실제 디버그 `.apk`가 필요한 APK end-to-end 테스트(`RE_AUDIT_TEST_APK`)입니다.
+- **테스트 468개** -- C 컴파일러와 Android SDK가 없는 Windows PC에서 `pytest tests/ -q` 결과는 424 passed, 44 skipped입니다(2026-12-18 기준). 스킵되는 건 실제 툴체인이 필요한 테스트(CI의 `real-binaries` 잡이 Linux·macOS에서 실행)와, 본인 소유의 실제 디버그 `.apk`가 필요한 APK end-to-end 테스트(`RE_AUDIT_TEST_APK`)입니다.
 - **적대적 입력을 전제로 설계** -- re-audit은 애초에 신뢰할 수 없는 파일을 분석하는 게 본업이라, 공격자가 고른 바이트를 스캔하는 게 예외가 아니라 일반적인 상황입니다. [Cloudflare security-audit-skill](https://github.com/cloudflare/security-audit-skill)로 이 저장소를 감사한 결과, 실제로 로컬에서 측정까지 확인된 구체적인 DoS 취약점 2개를 찾아서 고쳤습니다:
   - 50바이트 정도의 크래프트된 문자열이 시크릿 스캐너를 몇 분간 멈추게 할 수 있었음(정규식 ReDoS) -- 선형 시간 검사로 다시 작성해서 수정.
   - 2MB 이하의 크래프트된 APK가 의존성 라이브러리의 압축 해제 폭탄 증폭을 통해 1~2GB의 메모리를 강제로 할당시킬 수 있었음 -- 실제 압축 해제 전에 헤더만 보는 크기 체크를 추가해서 수정.
@@ -207,7 +207,9 @@ re-audit scan ./app.apk --fail-on high --out report.json
 
 JSON 리포트에는 finding이 두 번 들어 있습니다. `summary_findings`(`"HIGH: ..."` 문자열, 기존 그대로)와 스크립트용 `findings`(`{stage, rule, severity, message}`)입니다. `rule`은 해당 점검의 고정 ID(`binary/no-pie`, `apk/exported-provider` 등 -- [`re_audit/rules.py`](re_audit/rules.py) 참고)이고, `message` 문구는 바뀔 수 있어도 ID는 바뀌지 않습니다.
 
-`--sarif scan.sarif`는 같은 finding을 SARIF 2.1.0으로 써서, 이를 받는 도구에 넘길 수 있게 합니다. 각 결과에는 `ruleId`, 레벨(`CRITICAL`/`HIGH` → error, `MEDIUM` → warning, 나머지 → note), 그리고 위치로 스캔한 파일 하나가 들어갑니다. finding이 파일 전체에 대한 것이라 줄 번호는 없습니다. 분석기가 죽은 경우는 "결과 0건"이 아니라 실패한 실행으로 기록됩니다. 테스트가 출력을 OASIS 공식 SARIF 2.1.0 JSON 스키마(`tests/fixtures/`에 포함)로 검증하고 까다로운 파일 경로도 확인하지만, 특정 코드 스캐닝 서비스에 실제로 올려 보지는 않았습니다.
+`--sarif scan.sarif`는 같은 finding을 SARIF 2.1.0으로 써서, 이를 받는 도구에 넘길 수 있게 합니다. 각 결과에는 `ruleId`, 레벨(`CRITICAL`/`HIGH` → error, `MEDIUM` → warning, 나머지 → note), 그리고 위치로 스캔한 파일 하나가 들어갑니다. finding이 파일 전체에 대한 것이라 줄 번호는 없습니다. 분석기가 죽은 경우는 "결과 0건"이 아니라 실패한 실행으로 기록됩니다. 테스트가 출력을 OASIS 공식 SARIF 2.1.0 JSON 스키마(`tests/fixtures/`에 포함)로 검증하고 까다로운 파일 경로도 확인하지만, 실제 컴파일러가 만든 파일의 결과를 GitHub 코드 스캐닝에 한 번 올려 봤고, 오류나 경고 없이 받아들여져 결과 하나가 알림 하나가 되었습니다. 가리킬 줄이 없어서 GitHub는 모든 알림을 파일의 1행에 표시합니다.
+
+**GitHub 코드 스캐닝** -- [`examples/github-code-scanning.yml`](examples/github-code-scanning.yml)은 그대로 복사해 쓰는 워크플로입니다. 빌드 산출물을 스캔하고, SARIF를 올리고, `--fail-on`에 걸리면 잡을 실패시킵니다. 틀리기 쉬운 부분이 두 가지 있습니다. 업로드 단계에는 `always()`가 있어야 합니다. 없으면 게이트가 실패했을 때 업로드가 건너뛰어지는데, 정작 결과가 필요한 때가 게이트가 실패했을 때입니다. 포크에서 온 PR은 토큰이 읽기 전용이라 업로드를 건너뜁니다. 규칙마다 조치 방법 설명도 들어 있어 알림 페이지에 표시됩니다. 알림은 소스 줄이 아니라 빌드된 파일에 대한 것이라 diff에 표시할 위치가 없습니다. 코드 스캐닝은 public 저장소에서 무료이고, private 저장소는 GitHub의 유료 코드 보안 제품이 필요합니다.
 
 **구성**
 
@@ -233,7 +235,7 @@ JSON 리포트에는 finding이 두 번 들어 있습니다. `summary_findings`(
 
 ```bash
 pip install -e .
-pip install pytest jsonschema   # jsonschema: SARIF 출력을 공식 스키마로 검증합니다
+pip install pytest jsonschema pyyaml   # jsonschema: SARIF 출력을 공식 스키마로 검증합니다. pyyaml: 예제 워크플로를 읽습니다
 pytest tests/ -v
 ```
 

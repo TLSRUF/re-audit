@@ -28,7 +28,7 @@ jobs:
       - name: Install package + test deps
         run: |
           pip install -e .
-          pip install pytest jsonschema
+          pip install pytest jsonschema pyyaml
 
       - name: Run tests
         run: pytest tests/ -v
@@ -68,7 +68,7 @@ jobs:
       - name: Install package + test deps
         run: |
           pip install -e .
-          pip install pytest jsonschema
+          pip install pytest jsonschema pyyaml
 
       - name: Run the real-binary tests
         run: pytest ${{ matrix.tests }} -v -rs

@@ -117,7 +117,7 @@ The secret scanner also knows Stripe live keys, GitHub fine-grained tokens, Send
 
 - **Measured, not guessed** -- a scan of `notepad.exe` (352 KB) took roughly 50-85 ms end to end across several runs on the development machine (Windows; yours will differ). The dashboard shows the per-stage numbers.
 - **Real artifacts, not mocks** -- the tests run against `C:\Windows\System32\notepad.exe` and synthetic secret fixtures. CI runs on `windows-latest` for Python 3.10, 3.11 and 3.12, smoke-tests the CLI, and asserts the MCP server registers all 6 tools. A second job, `real-binaries`, compiles ELF binaries (Linux) and Mach-O binaries (macOS) with the runner's own compiler and builds APKs with the Android SDK (`aapt2`, `d8`, `apksigner`), then checks the analyzer against the flags it was built with -- and, for Mach-O, against `codesign`, `otool` and `nm`.
-- **427 tests** -- `pytest tests/ -q` gives 383 passed, 44 skipped on a Windows machine with no C compiler or Android SDK (as of 2026-12-17). The skips are the real-toolchain tests, which the `real-binaries` CI job runs on Linux and macOS, and the APK end-to-end test, which needs a real debug `.apk` you own (`RE_AUDIT_TEST_APK`).
+- **468 tests** -- `pytest tests/ -q` gives 424 passed, 44 skipped on a Windows machine with no C compiler or Android SDK (as of 2026-12-18). The skips are the real-toolchain tests, which the `real-binaries` CI job runs on Linux and macOS, and the APK end-to-end test, which needs a real debug `.apk` you own (`RE_AUDIT_TEST_APK`).
 - **Built for hostile input** -- re-audit's whole job is parsing files you don't necessarily trust, so a scan running on attacker-chosen bytes is the normal case. A [Cloudflare security-audit-skill](https://github.com/cloudflare/security-audit-skill) review of this repo found and fixed two concrete DoS vectors, both confirmed with real local measurements before the fix:
   - A ~50-byte crafted string could hang the secrets scanner for minutes (ReDoS in a regex) -- fixed by rewriting it as a linear-time check.
   - A sub-2MB crafted APK could force ~1-2GB of memory via decompression-bomb amplification in a dependency -- fixed with a header-only size check before any entry is decompressed.
@@ -207,7 +207,9 @@ Exit status: `0` done (or no `--fail-on`), `1` error, `2` bad usage (click's own
 
 The JSON report carries the findings twice: `summary_findings` (the `"HIGH: ..."` strings, unchanged) and `findings` (`{stage, rule, severity, message}`, for scripts). `rule` is a stable id for the check that fired (`binary/no-pie`, `apk/exported-provider`, ... -- see [`re_audit/rules.py`](re_audit/rules.py)); the wording of `message` may change, the id will not.
 
-`--sarif scan.sarif` writes the same findings as SARIF 2.1.0 for tools that ingest it. Each result carries its `ruleId`, a level (`CRITICAL`/`HIGH` → error, `MEDIUM` → warning, the rest → note) and the scanned file as its only location -- no line numbers, because the findings are about the file as a whole. A crashed analyzer is recorded as an unsuccessful invocation rather than as "zero results". The test suite validates the output against the official OASIS SARIF 2.1.0 JSON schema (vendored in `tests/fixtures/`), including awkward file paths; it has not been uploaded to a specific code-scanning service yet.
+`--sarif scan.sarif` writes the same findings as SARIF 2.1.0 for tools that ingest it. Each result carries its `ruleId`, a level (`CRITICAL`/`HIGH` → error, `MEDIUM` → warning, the rest → note) and the scanned file as its only location -- no line numbers, because the findings are about the file as a whole. A crashed analyzer is recorded as an unsuccessful invocation rather than as "zero results". The test suite validates the output against the official OASIS SARIF 2.1.0 JSON schema (vendored in `tests/fixtures/`), including awkward file paths. The output of a real compiler was also uploaded once to GitHub code scanning: it was accepted without errors or warnings, and every result became one alert. With no line to point at, GitHub places each alert at line 1 of the file.
+
+**GitHub code scanning** -- [`examples/github-code-scanning.yml`](examples/github-code-scanning.yml) is a workflow to copy: it scans a build artifact, uploads the SARIF, and fails the job when `--fail-on` trips. Two details are easy to get wrong. The upload step needs `always()`, otherwise a failed gate skips it, and a failed gate is exactly when the findings are wanted. A pull request from a fork gets a read-only token, so the upload is skipped there. Every rule also carries remediation text, shown on the alert page. The alerts describe a built file rather than source lines, so there is nothing to annotate in a diff. Code scanning is free on public repositories; private ones need GitHub's paid code-security product.
 
 **Layout**
 
@@ -233,7 +235,7 @@ The JSON report carries the findings twice: `summary_findings` (the `"HIGH: ..."
 
 ```bash
 pip install -e .
-pip install pytest jsonschema   # jsonschema: validates the SARIF output against the official schema
+pip install pytest jsonschema pyyaml   # jsonschema: validates the SARIF output against the official schema; pyyaml: reads the example workflow
 pytest tests/ -v
 ```
 

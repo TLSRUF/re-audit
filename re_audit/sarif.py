@@ -7,13 +7,14 @@ human review, like everything else re-audit reports.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
 from . import __version__
-from .rules import RULES
+from .rules import HELP, RULES
 
 SARIF_VERSION = "2.1.0"
 SARIF_SCHEMA = "https://json.schemastore.org/sarif-2.1.0.json"
@@ -23,6 +24,26 @@ _LEVEL = {"CRITICAL": "error", "HIGH": "error", "MEDIUM": "warning", "LOW": "not
 # GitHub code scanning ranks alerts by this 0-10 score (>=9 critical, 7-8.9 high,
 # 4-6.9 medium, <4 low). INFO gets none: it is not a vulnerability signal.
 _SECURITY_SEVERITY = {"CRITICAL": "9.5", "HIGH": "8.0", "MEDIUM": "5.0", "LOW": "3.0"}
+
+# Key under which each result's identity is published. Code scanning matches a
+# result in one upload to the same alert in the next by (rule, location, these
+# fingerprints); the "/v1" is the version of how the value below is computed, so
+# changing that computation means a new key rather than silently re-opening alerts.
+FINGERPRINT_KEY = "reAuditFinding/v1"
+
+
+def _fingerprint(rule_id: str, uri: str, occurrence: int) -> str:
+    """Identity of one finding: which check, on which file, which of its repeats.
+
+    The message is left out on purpose. It carries counts and lists ("3 potential
+    secrets", "exported: A, B") that change between scans of the same file, and
+    that must update the existing alert rather than close it and open a new one."""
+    return hashlib.sha256(f"{rule_id}\n{uri}\n{occurrence}".encode("utf-8")).hexdigest()
+
+
+def _plain(markdown: str) -> str:
+    """HELP is written with backticks only, so dropping them gives the plain text."""
+    return markdown.replace("`", "")
 
 
 def _artifact_uri(path: str) -> str:
@@ -44,6 +65,7 @@ def render(report: dict) -> dict:
     rules: list[dict[str, Any]] = []
     rule_index: dict[str, int] = {}
     results: list[dict[str, Any]] = []
+    seen: dict[str, int] = {}
 
     for f in report.get("findings", []):
         rule_id, severity = f["rule"], f["severity"]
@@ -56,8 +78,12 @@ def render(report: dict) -> dict:
             }
             if severity in _SECURITY_SEVERITY:
                 rule["properties"]["security-severity"] = _SECURITY_SEVERITY[severity]
+            if rule_id in HELP:
+                rule["help"] = {"text": _plain(HELP[rule_id]), "markdown": HELP[rule_id]}
             rule_index[rule_id] = len(rules)
             rules.append(rule)
+        occurrence = seen.get(rule_id, 0)
+        seen[rule_id] = occurrence + 1
         results.append(
             {
                 "ruleId": rule_id,
@@ -65,6 +91,7 @@ def render(report: dict) -> dict:
                 "level": _LEVEL[severity],
                 "message": {"text": f["message"]},
                 "locations": [location],
+                "partialFingerprints": {FINGERPRINT_KEY: _fingerprint(rule_id, uri, occurrence)},
                 "properties": {"stage": f["stage"], "severity": severity},
             }
         )
