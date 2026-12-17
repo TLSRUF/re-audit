@@ -107,7 +107,7 @@ The `binary` and `apk` branches are alternatives -- the one that doesn't apply t
 | **Strings** | URLs, IPs, filesystem paths, references to risky functions (`strcpy`, `system`, `eval(`, `pickle.loads`, etc.) |
 | **Secrets** | AWS/Google/Slack/GitHub key formats, PEM private key blocks, JWTs, generic password/API-key assignments, DB connection strings, plus high-entropy token detection for anything the regexes miss |
 | **Binaries** ([LIEF](https://lief.re/)) | NX/DEP, PIE/ASLR, RELRO (ELF), stack canary, Control Flow Guard / SafeSEH (32-bit) / high-entropy ASLR (PE), embedded Authenticode signature (PE, reported only; catalog-signed files such as most Windows system binaries show `False`) and code signature (Mach-O), empty or relative `RPATH`/`RUNPATH` entries and text relocations (ELF), memory mapped both writable and executable (ELF segments, PE sections, Mach-O segments), and a curated list of memory-unsafe imports |
-| **APKs** ([androguard](https://github.com/androguard/androguard)) | `debuggable`, `allowBackup`, `usesCleartextTraffic`, dangerous permissions, exported activities/services/receivers/providers without `exported="false"`, signing scheme (v1-only), and a `targetSdkVersion` below 28 |
+| **APKs** ([androguard](https://github.com/androguard/androguard)) | `debuggable`, `allowBackup`, `usesCleartextTraffic`, dangerous permissions, exported activities/services/receivers/providers that no permission guards (a component guarded by one, such as the `androidx.profileinstaller` receiver behind `android.permission.DUMP`, is listed apart as `permission_guarded` instead of being flagged), signing scheme (v1-only), and a `targetSdkVersion` below 28 |
 
 The secret scanner also knows Stripe live keys, GitHub fine-grained tokens, SendGrid keys, npm tokens and Anthropic keys. It never prints a matched value in clear: `match` keeps only the first and last four characters, and so does the surrounding `context` -- including any other secret that sits next to it. The `strings` section is masked as well, with its own marker: a password inside a URL (`scheme://user:pw@host`) and any value matching one of the secret patterns print as `<redacted: ...>`, and a string over 8,192 characters is replaced by its length. `masked` counts the printed values this touched. Only what is printed is masked -- detection still runs on the raw strings -- and high-entropy tokens are not masked there, because that detection is heuristic. A report is still derived from the file; share it accordingly.
 
@@ -116,8 +116,8 @@ The secret scanner also knows Stripe live keys, GitHub fine-grained tokens, Send
 <img src="assets/ch03.jpg" alt="83 passing checks and one skipped" width="100%">
 
 - **Measured, not guessed** -- a scan of `notepad.exe` (352 KB) took roughly 50-85 ms end to end across several runs on the development machine (Windows; yours will differ). The dashboard shows the per-stage numbers.
-- **Real artifacts, not mocks** -- the tests run against `C:\Windows\System32\notepad.exe` and synthetic secret fixtures. CI runs on `windows-latest` for Python 3.10, 3.11 and 3.12, smoke-tests the CLI, and asserts the MCP server registers all 6 tools.
-- **352 tests** -- `pytest tests/ -q` gives 351 passed, 1 skipped (as of 2026-12-15). The skip is the APK end-to-end test, which needs a real debug `.apk` you own (`RE_AUDIT_TEST_APK`).
+- **Real artifacts, not mocks** -- the tests run against `C:\Windows\System32\notepad.exe` and synthetic secret fixtures. CI runs on `windows-latest` for Python 3.10, 3.11 and 3.12, smoke-tests the CLI, and asserts the MCP server registers all 6 tools. A second job, `real-binaries`, compiles ELF binaries (Linux) and Mach-O binaries (macOS) with the runner's own compiler and builds APKs with the Android SDK (`aapt2`, `d8`, `apksigner`), then checks the analyzer against the flags it was built with -- and, for Mach-O, against `codesign`, `otool` and `nm`.
+- **427 tests** -- `pytest tests/ -q` gives 383 passed, 44 skipped on a Windows machine with no C compiler or Android SDK (as of 2026-12-17). The skips are the real-toolchain tests, which the `real-binaries` CI job runs on Linux and macOS, and the APK end-to-end test, which needs a real debug `.apk` you own (`RE_AUDIT_TEST_APK`).
 - **Built for hostile input** -- re-audit's whole job is parsing files you don't necessarily trust, so a scan running on attacker-chosen bytes is the normal case. A [Cloudflare security-audit-skill](https://github.com/cloudflare/security-audit-skill) review of this repo found and fixed two concrete DoS vectors, both confirmed with real local measurements before the fix:
   - A ~50-byte crafted string could hang the secrets scanner for minutes (ReDoS in a regex) -- fixed by rewriting it as a linear-time check.
   - A sub-2MB crafted APK could force ~1-2GB of memory via decompression-bomb amplification in a dependency -- fixed with a header-only size check before any entry is decompressed.
@@ -131,6 +131,7 @@ The secret scanner also knows Stripe live keys, GitHub fine-grained tokens, Send
 | Reporting a finding to a vendor as-is | They are unverified candidates. Verify manually first |
 | Expecting Ghidra-grade decompilation | Not included. Pair with a Ghidra/radare2 MCP server for deep analysis |
 | Reading a Mach-O result as covering every architecture of a universal binary | Only the first slice is analyzed, and `mitigations.notes` says how many there were. 64-bit fat headers are not read at all (LIEF does not support them) |
+| Reading `stack_canary: null` on an ELF as "no canary" | A statically linked file has no dynamic symbols to tell by (`__stack_chk_fail` comes from libc.a whether or not the program uses canaries), so it is reported as unknown and `mitigations.notes` says so |
 | Reading the dashboard animation speed as scan speed | Playback is paced for viewing. The `ms` on each node is the measured time |
 | Sharing a `dashboard_url` from the MCP server | It points at the machine the server runs on, so it only helps when your browser is there too |
 | Expecting `--dash` to exit when the scan ends | The CLI keeps serving until Ctrl-C |
@@ -236,7 +237,7 @@ pip install pytest jsonschema   # jsonschema: validates the SARIF output against
 pytest tests/ -v
 ```
 
-Tests run against real artifacts (`C:\Windows\System32\notepad.exe`) rather than mocks, so CI runs on `windows-latest`. The APK analyzer's end-to-end test needs a real debug `.apk` you own -- point `RE_AUDIT_TEST_APK` at one locally to run it; it's skipped otherwise (no binary fixtures are committed to keep the repo small).
+Tests run against real artifacts (`C:\Windows\System32\notepad.exe`) rather than mocks, so CI runs on `windows-latest`. The APK analyzer's end-to-end test needs a real debug `.apk` you own -- point `RE_AUDIT_TEST_APK` at one locally to run it; it's skipped otherwise (no binary fixtures are committed to keep the repo small). `tests/test_real_binaries.py` and `tests/test_real_apk.py` build their files on the fly and skip without a compiler or an Android SDK; set `RE_AUDIT_TEST_CC` to use another compiler (for instance an Android NDK clang) and `RE_AUDIT_TEST_BUILD_TOOLS` / `RE_AUDIT_TEST_ANDROID_JAR` to pin the Android tools.
 
 **Regenerating the visuals**
 

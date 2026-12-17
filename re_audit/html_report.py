@@ -113,6 +113,7 @@ def render(report: dict) -> str:
             {_list_block('Exported services', a.get('exported_services', []))}
             {_list_block('Exported receivers', a.get('exported_receivers', []))}
             {_list_block('Exported providers', a.get('exported_providers', []))}
+            {_list_block('Exported, guarded by a permission (not flagged)', a.get('permission_guarded', []))}
             </section>"""
         )
 

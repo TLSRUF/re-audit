@@ -107,7 +107,7 @@ re-audit apk ./my_app.apk                       # APK manifest 감사만
 | **문자열** | URL, IP, 파일시스템 경로, 위험한 함수 참조(`strcpy`, `system`, `eval(`, `pickle.loads` 등) |
 | **시크릿** | AWS/Google/Slack/GitHub 키 형식, PEM 개인키 블록, JWT, 일반적인 패스워드/API 키 할당문, DB 연결 문자열, 그리고 정규식이 놓칠 만한 것들을 위한 고엔트로피 토큰 탐지 |
 | **바이너리** ([LIEF](https://lief.re/) 사용) | NX/DEP, PIE/ASLR, RELRO(ELF), 스택 카나리, Control Flow Guard / SafeSEH(32비트) / high-entropy ASLR(PE), 내장 Authenticode 서명(PE, 보고만 함. 대부분의 Windows 시스템 파일처럼 카탈로그로 서명된 파일은 `False`로 나옴)과 코드 서명(Mach-O), 비어 있거나 상대 경로인 `RPATH`/`RUNPATH` 항목과 텍스트 재배치(ELF), 쓰기와 실행이 동시에 가능한 메모리(ELF 세그먼트, PE 섹션, Mach-O 세그먼트), 그리고 메모리 안전하지 않은 import 목록 |
-| **APK** ([androguard](https://github.com/androguard/androguard) 사용) | `debuggable`, `allowBackup`, `usesCleartextTraffic`, 위험 권한, `exported="false"`가 없는 exported activity/service/receiver/provider, 서명 방식(v1 단독), 28 미만의 `targetSdkVersion` |
+| **APK** ([androguard](https://github.com/androguard/androguard) 사용) | `debuggable`, `allowBackup`, `usesCleartextTraffic`, 위험 권한, 권한으로 보호되지 않는 exported activity/service/receiver/provider(`android.permission.DUMP`로 보호되는 `androidx.profileinstaller` 리시버처럼 권한이 지키는 컴포넌트는 플래그하지 않고 `permission_guarded`에 따로 나열), 서명 방식(v1 단독), 28 미만의 `targetSdkVersion` |
 
 시크릿 스캐너는 Stripe 라이브 키, GitHub fine-grained 토큰, SendGrid 키, npm 토큰, Anthropic 키도 알아봅니다. 매치된 값은 평문으로 출력하지 않습니다. `match`는 앞뒤 네 글자만 남기고, 주변 `context`도 마찬가지이며 바로 옆에 있는 다른 시크릿까지 가립니다. `strings` 섹션도 별도의 표기로 가립니다. URL 속 비밀번호(`scheme://user:pw@host`)와 시크릿 패턴에 걸리는 값은 `<redacted: ...>`로 출력되고, 8,192자를 넘는 문자열은 길이만 표시됩니다. `masked`는 이 때문에 영향받은 출력 값의 개수입니다. 가리는 것은 출력되는 값뿐이고 탐지는 여전히 원본 문자열에서 돌아갑니다. 높은 엔트로피 토큰은 휴리스틱이라 여기서는 가리지 않습니다. 리포트도 파일에서 나온 결과물이니 공유할 때 주의하세요.
 
@@ -116,8 +116,8 @@ re-audit apk ./my_app.apk                       # APK manifest 감사만
 <img src="assets/ch03.jpg" alt="통과한 검사 83개와 건너뛴 1개" width="100%">
 
 - **추측이 아니라 측정** -- `notepad.exe`(352 KB) 스캔은 개발 PC(Windows)에서 여러 번 돌려 보니 처음부터 끝까지 대략 50~85 ms였습니다(환경에 따라 다릅니다). 단계별 수치는 대시보드에서 볼 수 있습니다.
-- **목(mock)이 아니라 실제 아티팩트** -- 테스트는 `C:\Windows\System32\notepad.exe`와 가짜(synthetic) 시크릿 픽스처를 대상으로 돕니다. CI는 `windows-latest`에서 Python 3.10, 3.11, 3.12로 실행되고, CLI를 스모크 테스트하며, MCP 서버가 툴 6개를 모두 등록하는지 확인합니다.
-- **테스트 352개** -- `pytest tests/ -q` 결과는 351 passed, 1 skipped입니다(2026-12-15 기준). 스킵되는 건 APK end-to-end 테스트로, 본인 소유의 실제 디버그 `.apk`가 필요합니다(`RE_AUDIT_TEST_APK`).
+- **목(mock)이 아니라 실제 아티팩트** -- 테스트는 `C:\Windows\System32\notepad.exe`와 가짜(synthetic) 시크릿 픽스처를 대상으로 돕니다. CI는 `windows-latest`에서 Python 3.10, 3.11, 3.12로 실행되고, CLI를 스모크 테스트하며, MCP 서버가 툴 6개를 모두 등록하는지 확인합니다. 두 번째 잡 `real-binaries`는 러너의 컴파일러로 ELF(Linux)·Mach-O(macOS) 바이너리를 직접 컴파일하고 Android SDK(`aapt2`, `d8`, `apksigner`)로 APK를 만든 뒤, 만들 때 쓴 플래그(Mach-O는 `codesign`, `otool`, `nm`의 출력까지)와 분석 결과를 대조합니다.
+- **테스트 427개** -- C 컴파일러와 Android SDK가 없는 Windows PC에서 `pytest tests/ -q` 결과는 383 passed, 44 skipped입니다(2026-12-17 기준). 스킵되는 건 실제 툴체인이 필요한 테스트(CI의 `real-binaries` 잡이 Linux·macOS에서 실행)와, 본인 소유의 실제 디버그 `.apk`가 필요한 APK end-to-end 테스트(`RE_AUDIT_TEST_APK`)입니다.
 - **적대적 입력을 전제로 설계** -- re-audit은 애초에 신뢰할 수 없는 파일을 분석하는 게 본업이라, 공격자가 고른 바이트를 스캔하는 게 예외가 아니라 일반적인 상황입니다. [Cloudflare security-audit-skill](https://github.com/cloudflare/security-audit-skill)로 이 저장소를 감사한 결과, 실제로 로컬에서 측정까지 확인된 구체적인 DoS 취약점 2개를 찾아서 고쳤습니다:
   - 50바이트 정도의 크래프트된 문자열이 시크릿 스캐너를 몇 분간 멈추게 할 수 있었음(정규식 ReDoS) -- 선형 시간 검사로 다시 작성해서 수정.
   - 2MB 이하의 크래프트된 APK가 의존성 라이브러리의 압축 해제 폭탄 증폭을 통해 1~2GB의 메모리를 강제로 할당시킬 수 있었음 -- 실제 압축 해제 전에 헤더만 보는 크기 체크를 추가해서 수정.
@@ -131,6 +131,7 @@ re-audit apk ./my_app.apk                       # APK manifest 감사만
 | finding을 그대로 업체에 신고 | 검증 안 된 후보입니다. 먼저 직접 검증하세요 |
 | Ghidra 수준의 디컴파일을 기대 | 포함돼 있지 않습니다. 깊은 분석은 Ghidra/radare2 MCP 서버와 같이 쓰세요 |
 | 유니버설 바이너리의 Mach-O 결과가 모든 아키텍처를 다룬다고 읽음 | 첫 번째 슬라이스만 분석하며, `mitigations.notes`에 슬라이스가 몇 개였는지 적힙니다. 64비트 fat 헤더는 LIEF가 지원하지 않아 아예 읽지 못합니다 |
+| ELF의 `stack_canary: null`을 "카나리 없음"으로 읽음 | 정적 링크된 파일에는 판단할 동적 심볼이 없습니다(`__stack_chk_fail`은 프로그램이 카나리를 쓰든 말든 libc.a에서 딸려 옵니다). 그래서 "알 수 없음"으로 보고하고 `mitigations.notes`에 이유를 적습니다 |
 | 대시보드 애니메이션 속도를 스캔 속도로 착각 | 재생 속도만 보기 좋게 조절한 것입니다. 노드의 `ms`가 실측 시간입니다 |
 | MCP 서버가 준 `dashboard_url`을 남에게 공유 | 서버가 돌고 있는 컴퓨터를 가리키므로, 브라우저도 거기 있을 때만 쓸 수 있습니다 |
 | 스캔이 끝나면 `--dash`가 알아서 종료될 거라고 기대 | CLI는 Ctrl-C 전까지 계속 서빙합니다 |
@@ -236,7 +237,7 @@ pip install pytest jsonschema   # jsonschema: SARIF 출력을 공식 스키마�
 pytest tests/ -v
 ```
 
-테스트는 목(mock) 대신 실제 아티팩트(`C:\Windows\System32\notepad.exe`)를 대상으로 돌아가기 때문에, CI는 `windows-latest`에서 실행됩니다. APK 분석기의 end-to-end 테스트는 본인 소유의 실제 디버그 `.apk`가 필요합니다 -- 로컬에서 돌리려면 `RE_AUDIT_TEST_APK`에 경로를 지정하세요. 지정하지 않으면 스킵됩니다(저장소를 가볍게 유지하려고 바이너리 픽스처는 커밋하지 않습니다).
+테스트는 목(mock) 대신 실제 아티팩트(`C:\Windows\System32\notepad.exe`)를 대상으로 돌아가기 때문에, CI는 `windows-latest`에서 실행됩니다. APK 분석기의 end-to-end 테스트는 본인 소유의 실제 디버그 `.apk`가 필요합니다 -- 로컬에서 돌리려면 `RE_AUDIT_TEST_APK`에 경로를 지정하세요. 지정하지 않으면 스킵됩니다(저장소를 가볍게 유지하려고 바이너리 픽스처는 커밋하지 않습니다). `tests/test_real_binaries.py`와 `tests/test_real_apk.py`는 파일을 그때그때 빌드하며, 컴파일러나 Android SDK가 없으면 스킵됩니다. 다른 컴파일러(예: Android NDK clang)는 `RE_AUDIT_TEST_CC`로, Android 도구는 `RE_AUDIT_TEST_BUILD_TOOLS` / `RE_AUDIT_TEST_ANDROID_JAR`로 지정할 수 있습니다.
 
 **이미지 다시 만들기**
 

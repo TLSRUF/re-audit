@@ -105,6 +105,47 @@ class ApkReport:
     finding_rules: list[str] = field(default_factory=list)
     # Which signature schemes verified, e.g. ["v1", "v2", "v3"]. Empty if unsigned.
     signature_schemes: list[str] = field(default_factory=list)
+    # Exported components that name a permission as their guard, as "name (permission)".
+    # They are left out of the exported_* lists and the findings: an app that does not hold the
+    # permission cannot reach them (androidx.profileinstaller's receiver, guarded by
+    # android.permission.DUMP, is in nearly every Jetpack and Flutter app).
+    permission_guarded: list[str] = field(default_factory=list)
+
+
+def _manifest_names(name: str, package: str | None) -> list[str]:
+    """The spellings a component can have in the manifest.
+
+    androguard lists components fully qualified ("com.app.Svc") but looks an attribute up by
+    the text that is in the manifest, which may be relative (".Svc" or "Svc"). A lookup by the
+    qualified name then finds nothing, and the component is silently taken to be not exported."""
+    names = [name]
+    if package and name.startswith(package + "."):
+        names += [name[len(package):], name[len(package) + 1:]]
+    return names
+
+
+def _declared_permission_levels(apk) -> dict[str, int]:
+    """Base protection level (0 normal, 1 dangerous, 2 signature, ...) of the permissions this app declares."""
+    try:
+        details = apk.get_declared_permissions_details()
+    except Exception:
+        return {}
+    levels = {}
+    for name, info in details.items():
+        try:
+            levels[name] = int(str(info.get("protectionLevel")), 16) & 0xF
+        except (TypeError, ValueError, AttributeError):
+            levels[name] = 0  # no protectionLevel means "normal"
+    return levels
+
+
+def _is_guard(permission, declared: dict[str, int]) -> bool:
+    """Whether naming this permission on a component keeps arbitrary apps out.
+
+    A permission the app declares itself at the "normal" level is granted to any app that
+    asks, so it guards nothing. Every other one counts: a platform permission such as
+    android.permission.DUMP, or one the app declares as dangerous or signature."""
+    return bool(permission) and declared.get(permission, 1) != 0
 
 
 def analyze(path: str) -> ApkReport:
@@ -123,16 +164,46 @@ def analyze(path: str) -> ApkReport:
     permissions = sorted(apk.get_permissions())
     dangerous = sorted(p for p in permissions if p in DANGEROUS_PERMISSIONS)
 
+    package = apk.get_package()
+    declared_levels = _declared_permission_levels(apk)
+    permission_guarded: list[str] = []
+
+    def manifest_attr(tag, attr, name):
+        for candidate in _manifest_names(name, package):
+            value = apk.get_attribute_value(tag, attr, name=candidate)
+            if value is not None:
+                return value
+        return None
+
+    def guard_of(tag, name):
+        permission = manifest_attr(tag, "permission", name)
+        if _is_guard(permission, declared_levels):
+            return permission
+        if tag == "provider":
+            # A provider can guard reads and writes separately; one without the other leaves a way in.
+            read = manifest_attr(tag, "readPermission", name)
+            write = manifest_attr(tag, "writePermission", name)
+            if _is_guard(read, declared_levels) and _is_guard(write, declared_levels):
+                return f"{read}, {write}"
+        return None
+
     def exported(components, tag):
         out = []
         for name in components:
             try:
-                exported_attr = apk.get_attribute_value(tag, "exported", name=name)
-                has_intent_filter = bool(apk.get_intent_filters(tag, name))
+                exported_attr = manifest_attr(tag, "exported", name)
+                has_intent_filter = any(
+                    apk.get_intent_filters(tag, candidate) for candidate in _manifest_names(name, package)
+                )
                 # Android: a component with an intent-filter and no explicit
                 # exported="false" is exported by default on API < 31.
                 is_exported = exported_attr == "true" or (exported_attr is None and has_intent_filter)
-                if is_exported:
+                if not is_exported:
+                    continue
+                guard = guard_of(tag, name)
+                if guard:
+                    permission_guarded.append(f"{name} ({guard})")
+                else:
                     out.append(name)
             except Exception:
                 continue
@@ -200,7 +271,7 @@ def analyze(path: str) -> ApkReport:
         flag("apk/sensitive-permissions", f"INFO: requests {len(dangerous)} sensitive permission(s): {', '.join(dangerous)}")
 
     return ApkReport(
-        package=apk.get_package(),
+        package=package,
         version_name=apk.get_androidversion_name(),
         min_sdk=apk.get_min_sdk_version(),
         target_sdk=apk.get_target_sdk_version(),
@@ -218,4 +289,5 @@ def analyze(path: str) -> ApkReport:
         findings=findings,
         finding_rules=finding_rules,
         signature_schemes=schemes,
+        permission_guarded=permission_guarded,
     )

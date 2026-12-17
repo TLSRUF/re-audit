@@ -39,3 +39,36 @@ jobs:
       - name: Smoke-test MCP server registers tools
         run: |
           python -c "from re_audit import mcp_server; tools = list(mcp_server.mcp._tool_manager._tools.keys()); print(tools); assert len(tools) == 6"
+
+  real-binaries:
+    # tests/test_real_binaries.py compiles real ELF (Linux) and Mach-O (macOS) binaries, and
+    # tests/test_real_apk.py builds real APKs (the Linux runner has the Android SDK and a JDK).
+    # The Windows job above has no such toolchain and skips them. RE_AUDIT_REQUIRE_TOOLCHAIN
+    # turns a missing tool from a skip into a failure, so this job cannot pass without having
+    # checked anything.
+    runs-on: ${{ matrix.os }}
+    env:
+      RE_AUDIT_REQUIRE_TOOLCHAIN: "1"
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-latest, python-version: "3.10", tests: "tests/test_real_binaries.py tests/test_real_apk.py"}
+          - {os: ubuntu-latest, python-version: "3.12", tests: "tests/test_real_binaries.py tests/test_real_apk.py"}
+          - {os: macos-latest, python-version: "3.12", tests: "tests/test_real_binaries.py"}
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install package + test deps
+        run: |
+          pip install -e .
+          pip install pytest jsonschema
+
+      - name: Run the real-binary tests
+        run: pytest ${{ matrix.tests }} -v -rs
